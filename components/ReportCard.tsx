@@ -63,6 +63,38 @@ const PILOT_STEPS = [
   "Stop or roll back if a request is lost or routed wrongly.",
 ];
 
+function PilotChecklist({ steps }: { steps: string[] }) {
+  const [checked, setChecked] = useState<number[]>([]);
+  const [status, setStatus] = useState("");
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(steps.map((step, i) =>
+        `- [${checked.includes(i) ? "x" : " "}] ${step}`).join("\n"));
+      setStatus("Copied");
+    } catch {
+      setStatus("Copy blocked. Select the steps to copy manually.");
+    }
+  }
+  return (
+    <section className="pilot" aria-label="Trial checklist">
+      <div className="section-head">
+        <h3>Try it once <span aria-live="polite">{checked.length}/{steps.length}</span></h3>
+        <button type="button" className="ghost-button is-outlined" onClick={copy}>Copy checklist</button>
+      </div>
+      {steps.map((step, i) => (
+        <label key={i}>
+          <input type="checkbox" checked={checked.includes(i)} onChange={(event) => {
+            setChecked(event.target.checked ? [...checked, i] : checked.filter((n) => n !== i));
+            setStatus("");
+          }} />
+          <span>{step}</span>
+        </label>
+      ))}
+      <small role="status">{status || "Copy to keep your progress before refining or leaving."}</small>
+    </section>
+  );
+}
+
 export function ReportCard({ report, source, usedExample }: { report: AgentReport; source: string; usedExample: boolean }) {
   const [copyStatus, setCopyStatus] = useState("Copy");
   const [feedbackValue, setFeedbackValue] = useState<"yes" | "partly" | "no" | null>(null);
@@ -223,6 +255,10 @@ export function ReportCard({ report, source, usedExample }: { report: AgentRepor
                 </figure>
               ) : null}
             </div>
+
+            {!abstained && (report.intent === "create" ? workflowSteps.length : doThis.length) > 0 && (
+              <PilotChecklist steps={report.intent === "create" ? workflowSteps : doThis.map((item) => item.action)} />
+            )}
 
             {report.question ? (
               <p className="report-question"><strong>Open question</strong>{report.question}</p>

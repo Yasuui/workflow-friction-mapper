@@ -30,9 +30,9 @@ Teams often automate a process before they understand it. This agent is the firs
 
 ## How it works
 
-1. **Land in chat.** The agent greets you. Paste a process, attach a SOP/notes file, or tap a starter.
+1. **Choose a goal.** Start from scratch, improve a process or find a bottleneck. Edit a sample or enter your own workflow and select Make plan.
 2. **Read what you share.** Text, Markdown, CSV, JSON, and PDF text go to the optimizer. Images go to the live model when a key is present.
-3. **Get a brief in the thread.** Spoken summary plus a structured report card. Claims are facts from your material or labeled inferences — no invented hours or tools.
+3. **Try the checklist.** Tick off a pilot run in the brief and copy progress before refining. Checks live only in the current brief. Claims are facts from your material or labeled inferences — no invented hours or tools.
 4. **Take it with you.** Copy, download Markdown (`workflow-optimization-brief.md`), PDF (`workflow-optimization-brief.pdf`), or an inert **n8n workflow scaffold** (`workflow-scaffold.n8n.json`): one placeholder node per plan step, named by what it does, with notes for review, failure handling and launch tests. Example: [`docs/n8n/example-data-review.n8n.json`](docs/n8n/example-data-review.n8n.json).
 
 Without a model key the UI runs in **demo mode** (the rule-based agent, grounded in what you typed). With `OPENAI_API_KEY`, `/api/optimize` uses **gpt-5-mini** (`MODEL`, fallback `gpt-4.1-mini`). Set `LLM_BASE_URL`, `LLM_API_KEY` and `MODEL` to use any OpenAI-compatible endpoint instead, including free and low-cost models. See [`.env.example`](.env.example) and [`lib/model-provider.ts`](lib/model-provider.ts).
@@ -41,27 +41,17 @@ The tool does not replace process owners, security review, or measured validatio
 
 ## Product views
 
-### One-step workflow input
+![Editable study workflow](docs/screenshots/planner-1440.jpg)
 
-![One-step workflow input](docs/screenshots/landing.png)
+![Checklist with one step complete](docs/screenshots/checklist.jpg)
 
-### Transparent KPI report
-
-![Transparent KPI report](docs/screenshots/report.png)
-
-### Prioritized fixes and safer first move
-
-![Prioritized workflow fixes](docs/screenshots/fixes.png)
-
-### Direct contact and source actions
-
-![Contact and source actions](docs/screenshots/contact.png)
+[Tablet](docs/screenshots/planner-834.jpg) · [Phone](docs/screenshots/planner-390.jpg)
 
 ## What is and is not collected
 
 - No account
 - Chat messages and attachments are sent to `/api/optimize` so the agent can read them
-- In live mode that content is sent to the model provider (OpenAI)
+- In live mode that content is sent to the configured model provider
 - Cookieless, explicit-event-only product analytics; no autocapture or session replay
 - Workflow text is never sent to PostHog
 
@@ -87,7 +77,12 @@ npm install
 npm run dev
 ```
 
-Open `http://localhost:3000`. Demo mode works with no API key. To use the live model later, copy `.env.example` to `.env.local` and set `OPENAI_API_KEY` and `MODEL=gpt-5-mini`.
+Open `http://localhost:3000`. Demo mode works with no API key. For an optional low-cost trial, use [Gemini 3.1 Flash-Lite](https://vercel.com/ai-gateway/models/google/gemini-3.1-flash-lite) through [Vercel AI Gateway](https://vercel.com/docs/ai-gateway/sdks-and-apis). Supply these server-side settings in a dedicated 1Password Environment for the preview.
+
+- Set `LLM_BASE_URL=https://ai-gateway.vercel.sh/v1` and `MODEL=google/gemini-3.1-flash-lite`.
+- Inject a project-scoped Gateway key as `LLM_API_KEY` at runtime. Leave `FALLBACK_MODEL` and `OPENAI_API_KEY` unset. Use `op run --environment <id> -- npm run dev` locally.
+- Verify available free credit and disable paid usage before testing. The in-memory daily limit applies per function instance and cannot enforce a global budget.
+- Use fictional inputs only. Test all three goals, an unsupported request, a provider failure and a duplicate. Check that the proposal matches constraints, quotes its source accurately, invents no numbers and exports the proposed steps. Confirm fallback to rules when the key is absent. Review provider retention and add durable rate limits before public access.
 
 ## Verify
 

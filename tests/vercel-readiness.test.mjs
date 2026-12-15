@@ -34,10 +34,10 @@ test("documents the live product with branded visual evidence", async () => {
 
   assert.match(readme, /https:\/\/workflow-friction-mapper\.vercel\.app/);
   assert.match(readme, /docs\/screenshots\/social-card\.png/);
-  assert.match(readme, /docs\/screenshots\/landing\.png/);
-  assert.match(readme, /docs\/screenshots\/report\.png/);
-  assert.match(readme, /docs\/screenshots\/fixes\.png/);
-  assert.match(readme, /docs\/screenshots\/contact\.png/);
+  assert.match(readme, /docs\/screenshots\/planner-1440\.jpg/);
+  assert.match(readme, /docs\/screenshots\/checklist\.jpg/);
+  assert.match(readme, /docs\/screenshots\/planner-390\.jpg/);
+  assert.match(readme, /docs\/screenshots\/planner-834\.jpg/);
   assert.match(readme, /## How it works/);
   assert.match(readme, /demo mode/i);
   assert.match(readme, /Workflow text is never sent to PostHog/);

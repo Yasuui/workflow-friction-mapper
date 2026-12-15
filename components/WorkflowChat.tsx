@@ -9,7 +9,7 @@ import { StickerAgent, type StickerMood } from "@/components/StickerAgent";
 import { BriefCanvas } from "@/components/BriefCanvas";
 import {
   AGENT_GREETING,
-  INTAKE_QUESTIONS,
+  IDEA_STARTERS,
   PRODUCT_LINE,
   PRODUCT_NAME,
   PRODUCT_SHORT_NAME,
@@ -174,7 +174,7 @@ export function WorkflowChat() {
   const [canvas, setCanvas] = useState<{ id: string; report: AgentReport } | null>(null);
   const [mobileCanvasOpen, setMobileCanvasOpen] = useState(false);
   const [intent, setIntent] = useState<WorkflowIntent | null>(null);
-  const [intakeAsked, setIntakeAsked] = useState(false);
+  const [exampleDraft, setExampleDraft] = useState("");
   const logRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const composerRef = useRef<HTMLTextAreaElement>(null);
@@ -202,7 +202,7 @@ export function WorkflowChat() {
   const busy = status === "submitted" || status === "streaming";
   const userSource = useMemo(() => userSourceOf(messages), [messages]);
   const hasUser = messages.some((message) => message.role === "user");
-  const showIntentPicker = !hasUser && !intakeAsked;
+  const showIntentPicker = !hasUser;
   const canvasOverlayOpen = Boolean(canvasReport && mobileCanvasOpen);
   // While the overlay covers the screen, everything behind it is inert so focus stays in the brief.
   const overlayLayout = useOverlayLayout();
@@ -210,7 +210,6 @@ export function WorkflowChat() {
 
   useEffect(() => {
     captureProductEvent("mapper_viewed", { acquisition_source: acquisitionSource() });
-    composerRef.current?.focus();
   }, []);
 
   useEffect(() => {
@@ -218,7 +217,7 @@ export function WorkflowChat() {
     fetch("/api/optimize")
       .then((response) => response.json())
       .then((data: { mode?: string }) => {
-        if (!cancelled) setMode(data.mode === "live" ? "live" : "demo");
+        if (!cancelled) setMode(data.mode === "live" || data.mode === "demo" ? data.mode : "unknown");
       })
       .catch(() => {
         if (!cancelled) setMode("unknown");
@@ -277,9 +276,12 @@ export function WorkflowChat() {
 
   function addPendingFiles(fileList: FileList | null) {
     if (!fileList?.length) return;
+    // The picker clears its live FileList before React may run the updater.
+    const selected = Array.from(fileList);
+    setError("");
     setPendingFiles((current) => {
       const next = [...current];
-      for (const file of Array.from(fileList)) {
+      for (const file of selected) {
         if (next.length >= MAX_FILES) break;
         if (!next.some((item) => item.name === file.name && item.size === file.size)) next.push(file);
       }
@@ -288,14 +290,18 @@ export function WorkflowChat() {
     if (fileRef.current) fileRef.current.value = "";
   }
 
-  async function submitConversation(text: string, files: File[], fromExample = false, forcedIntent?: WorkflowIntent) {
+  async function submitConversation(text: string, files: File[]) {
     const trimmed = text.trim();
     if (!trimmed && files.length === 0) {
       setError("Add a short description of the workflow first.");
       captureProductEvent("analysis_validation_failed", { reason: "missing_description" });
       return;
     }
-    const resolved = inferWorkflowIntent(trimmed, forcedIntent ?? intent);
+    if (mode === "demo" && files.some((file) => file.type.startsWith("image/") || /\.(png|jpe?g|gif|webp)$/i.test(file.name))) {
+      setError("Rules can’t read images. Remove the image and paste its text instead.");
+      return;
+    }
+    const resolved = inferWorkflowIntent(trimmed, intent);
     if (!intent) setIntent(resolved);
     const { parts, note } = await filesToChatParts(files);
     // Check the combined size before clearing the composer, so the person can remove a file.
@@ -305,7 +311,8 @@ export function WorkflowChat() {
       return;
     }
     setError(note);
-    if (fromExample) { setUsedExample(true); usedExampleRef.current = true; }
+    if (exampleDraft && trimmed === exampleDraft) { setUsedExample(true); usedExampleRef.current = true; }
+    setExampleDraft("");
     setDraft("");
     setPendingFiles([]);
     pinToBottom.current = true;
@@ -328,23 +335,10 @@ export function WorkflowChat() {
   }
 
   function chooseIntent(next: WorkflowIntent) {
+    if (next !== intent && draft === exampleDraft) setDraft("");
+    if (next !== intent) setExampleDraft("");
     setIntent(next);
     setError("");
-    composerRef.current?.focus();
-  }
-
-  function askIntake() {
-    setIntent("create");
-    setIntakeAsked(true);
-    setError("");
-    setMessages((current) => [
-      ...current,
-      {
-        id: `intake-${Date.now()}`,
-        role: "assistant",
-        parts: [{ type: "text", text: INTAKE_QUESTIONS }],
-      },
-    ]);
     composerRef.current?.focus();
   }
 
@@ -366,9 +360,9 @@ export function WorkflowChat() {
     setCanvas(null);
     setMobileCanvasOpen(false);
     setIntent(null);
-    setIntakeAsked(false);
+    setExampleDraft("");
     pinToBottom.current = true;
-    composerRef.current?.focus();
+    requestAnimationFrame(() => composerRef.current?.focus());
   }
 
   function onThreadScroll() {
@@ -382,7 +376,80 @@ export function WorkflowChat() {
   const selectedIntent = WORKFLOW_INTENTS.find((item) => item.id === intent);
   const placeholder = hasUser
     ? "Refine or add context…"
-    : selectedIntent?.placeholder ?? "When a request arrives, we…";
+    : selectedIntent?.placeholder ?? "What are you trying to do?";
+
+  const starters = intent === "create" ? IDEA_STARTERS : WORKFLOW_STARTERS;
+  const attachmentHint = mode === "demo" ? "PDF, TXT, MD, CSV or JSON. Images need AI." : ATTACH_SHORT_HINT;
+  const composer = (
+    <div className="composer-dock">
+      <div className="composer-inner">
+        <form className="chat-composer" onSubmit={handleSubmit}>
+          {pendingFiles.length > 0 ? (
+            <ul className="pending-files" aria-label="Files to attach">
+              {pendingFiles.map((file, index) => (
+                <li key={`${file.name}-${index}`}>
+                  <ClipIcon />
+                  <span>{file.name}</span>
+                  <button type="button" aria-label={`Remove ${file.name}`} onClick={() => { setError(""); setPendingFiles((current) => current.filter((_, itemIndex) => itemIndex !== index)); }}>×</button>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          <div className="composer-row">
+            <label className="attach-button" title={mode === "demo" ? attachmentHint : ATTACH_HINT}>
+              <span className="sr-only">Attach a file</span>
+              <input
+                ref={fileRef}
+                type="file"
+                multiple
+                accept={FILE_ACCEPT}
+                onChange={(event) => addPendingFiles(event.target.files)}
+              />
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M8 7.5v8.2a4 4 0 0 0 8 0V7.2a2.7 2.7 0 0 0-5.4 0v8.1a1.4 1.4 0 0 0 2.8 0V8.5" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
+              </svg>
+            </label>
+            <label className="composer-field">
+              <span className="sr-only">Message Mapper</span>
+              <textarea
+                id="workflow-message"
+                ref={composerRef}
+                rows={showIntentPicker ? 3 : 1}
+                value={draft}
+                maxLength={4000}
+                placeholder={placeholder}
+                onChange={(event) => {
+                  setDraft(event.target.value);
+                  if (event.target.value.trim()) setError("");
+                }}
+                onKeyDown={handleComposerKey}
+              />
+            </label>
+            {busy ? (
+              <button className="send-button is-stop" type="button" onClick={() => stop()} aria-label="Stop the reply">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor" /></svg>
+              </button>
+            ) : (
+              <button className="send-button" type="submit" aria-label={showIntentPicker ? "Make plan" : "Send message"}>
+                {showIntentPicker && <span>Make plan</span>}
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M12 19V5m0 0 5 5M12 5 7 10" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              </button>
+            )}
+          </div>
+        </form>
+        {error ? <p className="form-error" role="alert">{error}</p> : null}
+        <div className={`composer-meta ${hasUser ? "is-quiet" : ""}`}>
+          <p className="attach-hint" title={mode === "demo" ? attachmentHint : ATTACH_HINT}>
+            <span className="hint-mode">{mode === "demo" ? "Rules only. " : "May go to an AI provider. Leave out sensitive data. "}</span>
+            {attachmentHint}
+          </p>
+          <span className="kbd-hint" aria-hidden="true"><kbd>Enter</kbd> send <kbd>/</kbd> focus</span>
+        </div>
+      </div>
+    </div>
+  );
 
   return (
     <>
@@ -407,10 +474,10 @@ export function WorkflowChat() {
               Brief
             </button>
           ) : null}
-          <button type="button" className="ghost-button is-outlined" onClick={reset}>
+          {hasUser && <button type="button" className="ghost-button is-outlined" aria-label="New analysis" onClick={reset}>
             <PlusIcon />
             <span className="label-collapse">New analysis</span>
-          </button>
+          </button>}
         </div>
       </header>
 
@@ -421,54 +488,42 @@ export function WorkflowChat() {
               {showIntentPicker ? (
                 <section className="empty-state" aria-labelledby="empty-title">
                   <div className="empty-head">
-                    <span className="empty-eyebrow"><StickerAgent mood="idle" size="sm" />{PRODUCT_SHORT_NAME} is ready</span>
-                    <h1 id="empty-title">Turn your workflow into a plan you can build.</h1>
+                    <StickerAgent mood="idle" size="sm" />
+                    <h1 id="empty-title">What’s your workflow?</h1>
                     <p>{AGENT_GREETING}</p>
                   </div>
-                  <div className="intent-picker">
-                    <div>
-                      <p className="intent-heading" id="intent-heading">What do you want to do?</p>
-                      <div className="intent-cards" role="group" aria-labelledby="intent-heading">
-                        {WORKFLOW_INTENTS.map((card) => (
-                          <button
-                            key={card.id}
-                            type="button"
-                            className={`intent-card ${intent === card.id ? "is-selected" : ""}`}
-                            aria-pressed={intent === card.id}
-                            disabled={busy}
-                            onClick={() => chooseIntent(card.id)}
-                          >
-                            <span className="intent-radio" aria-hidden="true" />
-                            <strong>{card.title}</strong>
-                            <span>{card.subtitle}</span>
-                          </button>
-                        ))}
-                      </div>
-                    </div>
+                  <div className="intent-cards" role="group" aria-label="Choose a goal">
+                    {WORKFLOW_INTENTS.map((card) => (
+                      <button key={card.id} type="button"
+                        className={`intent-card ${intent === card.id ? "is-selected" : ""}`}
+                        aria-pressed={intent === card.id}
+                        onClick={() => chooseIntent(card.id)}>
+                        {card.title}
+                      </button>
+                    ))}
+                  </div>
+                  {composer}
+                  {(!draft.trim() || draft === exampleDraft) && (
                     <div className="sample-row">
-                      <p className="sample-label">Or try a sample</p>
-                      <div className="starter-chips" aria-label="Suggested starter prompts">
-                        {WORKFLOW_STARTERS.map((starter) => (
-                          <button
-                            key={starter.label}
-                            type="button"
-                            disabled={busy}
-                            onClick={() => {
-                              setIntent("improve");
-                              setError("");
+                      <p className="sample-label">Try an editable example</p>
+                      <div className="starter-chips">
+                        {starters.map((starter) => (
+                          <button key={starter.label} type="button" onClick={() => {
+                            if (starter.analyticsLabel) {
                               captureProductEvent("example_selected", { example_label: starter.analyticsLabel });
-                              void submitConversation(starter.prompt, [], true, "improve");
-                            }}
-                          >
+                            }
+                            setIntent(intent ?? "improve");
+                            setDraft(starter.prompt);
+                            setExampleDraft(starter.prompt);
+                            setError("");
+                            composerRef.current?.focus();
+                          }}>
                             {starter.label}
                           </button>
                         ))}
                       </div>
                     </div>
-                    <button type="button" className="intent-helper" disabled={busy} onClick={askIntake}>
-                      I don&apos;t have a workflow yet
-                    </button>
-                  </div>
+                  )}
                 </section>
               ) : null}
               {thread.map((message, index) => {
@@ -538,73 +593,7 @@ export function WorkflowChat() {
             </div>
           </div>
 
-          <div className="composer-dock">
-            <div className="composer-inner">
-              <form className="chat-composer" onSubmit={handleSubmit}>
-                {pendingFiles.length > 0 ? (
-                  <ul className="pending-files" aria-label="Files to attach">
-                    {pendingFiles.map((file, index) => (
-                      <li key={`${file.name}-${index}`}>
-                        <ClipIcon />
-                        <span>{file.name}</span>
-                        <button type="button" aria-label={`Remove ${file.name}`} onClick={() => setPendingFiles((current) => current.filter((_, itemIndex) => itemIndex !== index))}>×</button>
-                      </li>
-                    ))}
-                  </ul>
-                ) : null}
-                <div className="composer-row">
-                  <label className="attach-button" title={ATTACH_HINT}>
-                    <span className="sr-only">Attach a file</span>
-                    <input
-                      ref={fileRef}
-                      type="file"
-                      multiple
-                      accept={FILE_ACCEPT}
-                      onChange={(event) => addPendingFiles(event.target.files)}
-                    />
-                    <svg viewBox="0 0 24 24" aria-hidden="true">
-                      <path d="M8 7.5v8.2a4 4 0 0 0 8 0V7.2a2.7 2.7 0 0 0-5.4 0v8.1a1.4 1.4 0 0 0 2.8 0V8.5" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
-                    </svg>
-                  </label>
-                  <label className="composer-field">
-                    <span className="sr-only">Message Mapper</span>
-                    <textarea
-                      id="workflow-message"
-                      ref={composerRef}
-                      rows={1}
-                      value={draft}
-                      maxLength={4000}
-                      placeholder={placeholder}
-                      onChange={(event) => {
-                        setDraft(event.target.value);
-                        if (event.target.value.trim()) setError("");
-                      }}
-                      onKeyDown={handleComposerKey}
-                    />
-                  </label>
-                  {busy ? (
-                    <button className="send-button is-stop" type="button" onClick={() => stop()} aria-label="Stop the reply">
-                      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor" /></svg>
-                    </button>
-                  ) : (
-                    <button className="send-button" type="submit" aria-label="Send message">
-                      <svg viewBox="0 0 24 24" aria-hidden="true">
-                        <path d="M12 19V5m0 0 5 5M12 5 7 10" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-                      </svg>
-                    </button>
-                  )}
-                </div>
-              </form>
-              {error ? <p className="form-error" role="alert">{error}</p> : null}
-              <div className={`composer-meta ${hasUser ? "is-quiet" : ""}`}>
-                <p className="attach-hint" title={ATTACH_HINT}>
-                  <span className="hint-mode">{mode === "live" ? "Sent to the model provider. Leave out personal or secret data. " : "Rule-based mode, no AI call. "}</span>
-                  {ATTACH_SHORT_HINT}
-                </p>
-                <span className="kbd-hint" aria-hidden="true"><kbd>Enter</kbd> send <kbd>/</kbd> focus</span>
-              </div>
-            </div>
-          </div>
+          {!showIntentPicker && composer}
         </section>
 
         {canvas ? (

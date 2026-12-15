@@ -19,7 +19,7 @@ import { analyzeWorkflow, extractSteps } from "../lib/workflow-analysis.ts";
 
 test("landing greeting explains how to use the agent", () => {
   assert.match(AGENT_GREETING, /attach a SOP|describe the job|paste the steps/i);
-  assert.match(AGENT_GREETING, /inventing numbers/i);
+  assert.match(AGENT_GREETING, /checklist/i);
   assert.doesNotMatch(AGENT_GREETING, /\d+\s*hours/);
 });
 
@@ -210,7 +210,7 @@ test("chat keeps the brief on a persistent canvas instead of in the thread", asy
   assert.match(chat, /canvas-open/);
   assert.match(chat, /ATTACH_HINT/);
   assert.match(chat, /starter-chips/);
-  assert.match(chat, /have a workflow yet/);
+  assert.match(chat, /Try an editable example/);
   assert.doesNotMatch(chat, /<ReportCard/);
   assert.match(face, /viewBox="0 0 48 48"/);
   assert.match(face, /prefers-reduced-motion/);
@@ -309,4 +309,25 @@ test("sample build plan remains explicit about missing details and exports its s
   for (const section of ["Automation build plan (proposed)", "Human review", "Failure handling", "Test before launch"]) {
     assert.ok(markdown.includes(section));
   }
+});
+
+test("starter goals produce distinct checklists that carry through to the build plan", async () => {
+  const { IDEA_STARTERS } = await import("../lib/agent-protocol.ts");
+  const expected = [/kickoff/, /practice questions/, /reader/];
+  for (const [index, { prompt }] of IDEA_STARTERS.entries()) {
+    const { report } = splitAgentOutput(buildDemoReply(prompt, "create"), prompt);
+    assert.match(report.firstMove, expected[index]);
+    assert.equal(report.question, null);
+    assert.ok(report.proposedSteps.length >= 4);
+    assert.equal(report.buildPlan.steps.length, report.proposedSteps.length);
+    report.proposedSteps.forEach((step, i) => assert.ok(report.buildPlan.steps[i].endsWith(step)));
+  }
+});
+
+test("a suggested pattern keeps explicit recipients and timing in the plan", () => {
+  const goal = "Create a newsletter workflow that sends a draft to Alice every Friday at 9 AM";
+  const { report } = splitAgentOutput(buildDemoReply(goal, "create"), goal);
+  assert.ok(report.proposedSteps.some((step) => step.includes(goal)));
+  assert.ok(report.buildPlan.steps.some((step) => step.includes(goal)));
+  assert.deepEqual(report.automations, []);
 });

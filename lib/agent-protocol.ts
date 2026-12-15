@@ -10,34 +10,33 @@ export type WorkflowIntent = "create" | "improve" | "diagnose";
 export const INTENT_TOKEN_RE = /^\[Mapper intent:\s*(create|improve|diagnose)\]\s*/i;
 
 export const AGENT_GREETING =
-  "Pick what you want to do, then describe the job, paste the steps, or attach a SOP, notes, CSV, or a screenshot. I’ll map friction and a first move from what you share. If volume is missing, I’ll ask once instead of inventing numbers.";
+  "Describe the job or paste the steps. Get a first move, a checklist and a plan you can share.";
 
-export const INTAKE_QUESTIONS =
-  "Let’s sketch a new workflow. Answer these three, then I’ll put a proposed process on the canvas.\n\n1. What job needs to get done?\n2. What kicks it off (email, form, meeting, ticket)?\n3. Who touches it after you?";
+export const IDEA_STARTERS: Array<{ label: string; prompt: string; analyticsLabel?: never }> = [
+  { label: "Client kickoff", prompt: "When a client signs, I need a workflow to collect their project brief and agree on a kickoff date." },
+  { label: "Study routine", prompt: "I want to turn each lecture into a study session and check what I remember before the exam." },
+  { label: "Newsletter", prompt: "I need a weekly newsletter workflow from collecting ideas to publishing the final issue." },
+];
 
 export const WORKFLOW_INTENTS: Array<{
   id: WorkflowIntent;
   title: string;
-  subtitle: string;
   placeholder: string;
 }> = [
   {
     id: "create",
-    title: "Start a new workflow",
-    subtitle: "I need a process from scratch.",
-    placeholder: "Describe the job: what should happen, who starts it, what done looks like.",
+    title: "Start from scratch",
+    placeholder: "What do you want to happen, and when?",
   },
   {
     id: "improve",
-    title: "Improve one I already run",
-    subtitle: "Tighten a process I use now.",
+    title: "Improve a process",
     placeholder: "Paste the steps in order, or attach the SOP.",
   },
   {
     id: "diagnose",
-    title: "Find what's wrong",
-    subtitle: "This process is slow, error-prone, or stuck.",
-    placeholder: "What's breaking, and walk the steps until it fails.",
+    title: "Find a bottleneck",
+    placeholder: "Where do things slow down or go wrong?",
   },
 ];
 
@@ -181,7 +180,7 @@ export function inferWorkflowIntent(text: string, selected?: WorkflowIntent | nu
   if (selected) return selected;
   const lower = text.toLowerCase();
   if (
-    /\b(from scratch|new process|new workflow|need a process|design a process|stand up a process|i need a (new )?process)\b/.test(
+    /\b(from scratch|create a workflow|i need a workflow|new process|new workflow|need a process|design a process|stand up a process|i need a (new )?process)\b/.test(
       lower,
     )
   ) {
