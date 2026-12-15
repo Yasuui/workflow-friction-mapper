@@ -1,5 +1,6 @@
 "use client";
 
+import { ArrowLeft } from "lucide-react";
 import { useEffect, useRef } from "react";
 import type { AgentReport } from "@/lib/agent-protocol";
 import { ReportCard } from "@/components/ReportCard";
@@ -39,13 +40,11 @@ export function BriefCanvas({
       aria-modal={modal || undefined}
       aria-label="Optimization brief canvas"
     >
-      <button ref={closeRef} type="button" className="canvas-close" onClick={onClose} aria-label="Close brief">
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-        </svg>
+      <button ref={closeRef} type="button" className="canvas-close" onClick={onClose} aria-label="Refine in chat">
+        <ArrowLeft />
         Refine in chat
       </button>
-      <ReportCard report={report} source={source} createdAt={createdAt} usedExample={usedExample} />
+      <ReportCard onRefine={onClose} report={report} source={source} createdAt={createdAt} usedExample={usedExample} />
     </aside>
   );
 }

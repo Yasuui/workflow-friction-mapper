@@ -1,5 +1,6 @@
 "use client";
 
+import { ArrowUpRight, Check, Link2 } from "lucide-react";
 import { useState } from "react";
 import { BOOKING, REFERRAL } from "@/lib/route-plan";
 import { captureProductEvent } from "@/lib/product-analytics";
@@ -20,12 +21,30 @@ export function Lookout() {
       <div>
         <span className="folio">Work with Yonis Diriye</span>
         <h2>Need a hand building it?</h2>
-        <a href={BOOKING} target="_blank" rel="noreferrer" onClick={() => captureProductEvent("contact_clicked", { destination: "calcom" })}>
-          Book a 20-min call ↗
+        <a
+          href={BOOKING}
+          target="_blank"
+          rel="noreferrer"
+          onClick={() => captureProductEvent("contact_clicked", { destination: "calcom" })}
+        >
+          Book a 20-min call <ArrowUpRight />
         </a>
-        <button type="button" onClick={refer}>Copy referral link</button>
-        <p role="status">{state === "copied" ? "Booking link copied. Your workflow stays private." : "Only the booking link is shared."}</p>
-        {state === "manual" && <input aria-label="Copy this booking link manually" readOnly value={REFERRAL} onFocus={(event) => event.target.select()} />}
+        <button type="button" onClick={refer}>
+          {state === "copied" ? <Check /> : <Link2 />}Copy referral link
+        </button>
+        <p role="status">
+          {state === "copied"
+            ? "Booking link copied without workflow details."
+            : "Only the booking link is shared."}
+        </p>
+        {state === "manual" && (
+          <input
+            aria-label="Copy this booking link manually"
+            readOnly
+            value={REFERRAL}
+            onFocus={(event) => event.target.select()}
+          />
+        )}
       </div>
     </footer>
   );

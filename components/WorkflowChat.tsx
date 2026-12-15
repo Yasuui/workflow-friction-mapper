@@ -1,5 +1,8 @@
 "use client";
 
+import { ArrowRight, ArrowUp, BookOpen, ClipboardList as BriefIcon, FileSpreadsheet, GraduationCap, Handshake, Lightbulb, ListChecks, Mail, MessagesSquare, Paperclip as ClipIcon, Plus as PlusIcon, Route, ScanSearch, SlidersHorizontal, UserPlus } from "lucide-react";
+import { QuickStart } from "./QuickStart";
+import { writingTip } from "@/lib/guidance";
 import { Lookout } from "@/components/Lookout";
 import { FormEvent, KeyboardEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
@@ -151,7 +154,15 @@ function isTypingTarget(target: EventTarget | null): boolean {
   return target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName);
 }
 
+const intentIcons = {create: Route, improve: SlidersHorizontal, diagnose: ScanSearch};
+const exampleIcons: Record<string, typeof Route> = {
+  "Client kickoff": Handshake, "Study routine": GraduationCap, Newsletter: Mail,
+  "Data review": FileSpreadsheet, "Meeting follow-up": MessagesSquare,
+  "Case monitoring": ListChecks, Onboarding: UserPlus,
+};
+
 export function WorkflowChat() {
+  const [sketch, setSketch] = useState(false);
   const [draft, setDraft] = useState("");
   const [pendingFiles, setPendingFiles] = useState<File[]>([]);
   const [error, setError] = useState("");
@@ -237,6 +248,7 @@ export function WorkflowChat() {
   // "/" jumps to the composer from anywhere; Escape closes the brief overlay at every width.
   useEffect(() => {
     function onKey(event: globalThis.KeyboardEvent) {
+      if (document.querySelector("dialog[open]") || event.defaultPrevented) return;
       if (canvasModal) {
         // The composer sits behind the overlay, so "/" does nothing until the brief closes.
         if (event.key === "Escape") setCanvasOpen(false);
@@ -293,8 +305,7 @@ export function WorkflowChat() {
       setError("Rules can’t read images. Remove the image and paste its text instead.");
       return;
     }
-    const resolved = inferWorkflowIntent(trimmed, intent);
-    if (!intent) setIntent(resolved);
+    const resolved = goal;
     const { parts, note } = await filesToChatParts(files);
     // Check the combined size before clearing the composer, so the person can remove a file.
     const budgetError = attachmentBudgetError(messages, parts);
@@ -302,6 +313,7 @@ export function WorkflowChat() {
       setError(budgetError);
       return;
     }
+    if (!intent) setIntent(resolved);
     setError(note);
     if (exampleDraft && trimmed === exampleDraft) { setUsedExample(true); usedExampleRef.current = true; }
     setExampleDraft("");
@@ -366,12 +378,15 @@ export function WorkflowChat() {
 
   // The greeting's guidance lives in the empty state, so the thread starts at the first real turn.
   const thread = messages.filter((message) => message.id !== GREETING_MESSAGE.id);
-  const selectedIntent = WORKFLOW_INTENTS.find((item) => item.id === intent);
+  const inferred = inferWorkflowIntent(draft);
+  const describesProcess = pendingFiles.length > 0 || /\b(we|currently|manually|every day|i usually|each day|i have to|then|steps|export)\b/i.test(draft);
+  const goal = intent ?? (describesProcess || inferred !== "improve" ? inferred : "create");
+  const selectedIntent = WORKFLOW_INTENTS.find((item) => item.id === goal);
   const placeholder = hasUser
     ? "Refine or add context…"
     : selectedIntent?.placeholder ?? "What are you trying to do?";
 
-  const starters = intent === "create" ? IDEA_STARTERS : WORKFLOW_STARTERS;
+  const starters = goal === "create" ? IDEA_STARTERS : WORKFLOW_STARTERS;
   const attachmentHint = mode === "demo" ? "PDF, TXT, MD, CSV or JSON. Images need AI." : ATTACH_SHORT_HINT;
   const composer = (
     <div className="composer-dock">
@@ -390,7 +405,7 @@ export function WorkflowChat() {
           ) : null}
           <div className="composer-row">
             <label className="attach-button" title={mode === "demo" ? attachmentHint : ATTACH_HINT}>
-              <span className="sr-only">Attach a file</span>
+              <span className="sr-only">Attach a file. {attachmentHint}</span>
               <input
                 ref={fileRef}
                 type="file"
@@ -398,15 +413,15 @@ export function WorkflowChat() {
                 accept={FILE_ACCEPT}
                 onChange={(event) => addPendingFiles(event.target.files)}
               />
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M8 7.5v8.2a4 4 0 0 0 8 0V7.2a2.7 2.7 0 0 0-5.4 0v8.1a1.4 1.4 0 0 0 2.8 0V8.5" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
-              </svg>
+              <ClipIcon />
             </label>
+            {showIntentPicker && <button className="prompt-help" type="button" onClick={() => setSketch(true)}><Lightbulb /> Guide me</button>}
             <label className="composer-field">
               <span className="sr-only">Message Mapper</span>
               <textarea
                 id="workflow-message"
                 ref={composerRef}
+                aria-describedby={showIntentPicker ? "writing-tip" : undefined}
                 rows={showIntentPicker ? 3 : 1}
                 value={draft}
                 maxLength={4000}
@@ -425,20 +440,17 @@ export function WorkflowChat() {
             ) : (
               <button className="send-button" type="submit" aria-label={showIntentPicker ? "Make plan" : "Send message"}>
                 {showIntentPicker && <span>Make plan</span>}
-                <svg viewBox="0 0 24 24" aria-hidden="true">
-                  <path d="M12 19V5m0 0 5 5M12 5 7 10" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-                </svg>
+                {showIntentPicker ? <ArrowRight /> : <ArrowUp />}
               </button>
             )}
           </div>
         </form>
         {error ? <p className="form-error" role="alert">{error}</p> : null}
         <div className={`composer-meta ${hasUser ? "is-quiet" : ""}`}>
-          <p className="attach-hint" title={mode === "demo" ? attachmentHint : ATTACH_HINT}>
-            <span className="hint-mode">{mode === "demo" ? "Rules only. " : "May go to an AI provider. Leave out sensitive data. "}</span>
-            {attachmentHint}
-          </p>
-          <span className="kbd-hint" aria-hidden="true"><kbd>Enter</kbd> send <kbd>/</kbd> focus</span>
+          {showIntentPicker && <p id="writing-tip" className="attach-hint" key={goal}>
+            {pendingFiles.length ? attachmentHint : draft && draft === exampleDraft ? "Edit this example or choose Make plan to try it as written." : writingTip(draft, goal)}
+          </p>}
+          {mode !== "demo" && <p className="hint-mode">May go to an AI provider. Leave out sensitive data.</p>}
         </div>
       </div>
     </div>
@@ -446,6 +458,14 @@ export function WorkflowChat() {
 
   return (
     <>
+      {sketch && <QuickStart intent={goal} existing={draft} close={() => setSketch(false)} apply={(value) => {
+        setIntent(goal);
+        setDraft(value);
+        setExampleDraft("");
+        setError("");
+        setSketch(false);
+        requestAnimationFrame(() => composerRef.current?.focus());
+      }} />}
       <header className="app-chrome" inert={canvasModal}>
         <Link className="wordmark" href="/">
           <span className="mark" aria-hidden="true"><FlowMark /></span>
@@ -481,39 +501,43 @@ export function WorkflowChat() {
               {showIntentPicker ? (
                 <section className="empty-state" aria-labelledby="empty-title">
                   <div className="empty-head">
-                    <StickerAgent mood="idle" size="sm" />
+
                     <h1 id="empty-title">What’s your workflow?</h1>
                     <p>{AGENT_GREETING}</p>
                   </div>
                   <div className="intent-cards" role="group" aria-label="Choose a goal">
-                    {WORKFLOW_INTENTS.map((card) => (
+                    {WORKFLOW_INTENTS.map((card) => {
+                      const Icon = intentIcons[card.id];
+                      return (
                       <button key={card.id} type="button"
-                        className={`intent-card ${intent === card.id ? "is-selected" : ""}`}
-                        aria-pressed={intent === card.id}
+                        className={`intent-card ${goal === card.id ? "is-selected" : ""}`}
+                        aria-pressed={goal === card.id}
                         onClick={() => chooseIntent(card.id)}>
-                        {card.title}
+                        <Icon />{card.title}
                       </button>
-                    ))}
+                    );})}
                   </div>
                   {composer}
                   {(!draft.trim() || draft === exampleDraft) && (
                     <div className="sample-row">
                       <p className="sample-label">Try an editable example</p>
                       <div className="starter-chips">
-                        {starters.map((starter) => (
+                        {starters.map((starter) => {
+                          const Icon = exampleIcons[starter.label] ?? BookOpen;
+                          return (
                           <button key={starter.label} type="button" onClick={() => {
                             if (starter.analyticsLabel) {
                               captureProductEvent("example_selected", { example_label: starter.analyticsLabel });
                             }
-                            setIntent(intent ?? "improve");
+                            setIntent(goal);
                             setDraft(starter.prompt);
                             setExampleDraft(starter.prompt);
                             setError("");
                             composerRef.current?.focus();
                           }}>
-                            {starter.label}
+                            <Icon />{starter.label}
                           </button>
-                        ))}
+                        );})}
                       </div>
                     </div>
                   )}
@@ -604,30 +628,5 @@ export function WorkflowChat() {
         ) : null}
       </div>
     </>
-  );
-}
-
-function PlusIcon() {
-  return (
-    <svg viewBox="0 0 24 24" aria-hidden="true">
-      <path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
-    </svg>
-  );
-}
-
-function BriefIcon() {
-  return (
-    <svg viewBox="0 0 24 24" aria-hidden="true">
-      <rect x="4" y="4" width="16" height="16" rx="3" fill="none" stroke="currentColor" strokeWidth="1.7" />
-      <path d="M8 9h8M8 12.5h8M8 16h5" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
-    </svg>
-  );
-}
-
-function ClipIcon() {
-  return (
-    <svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true">
-      <path d="M8 7.5v8.2a4 4 0 0 0 8 0V7.2a2.7 2.7 0 0 0-5.4 0v8.1a1.4 1.4 0 0 0 2.8 0V8.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-    </svg>
   );
 }

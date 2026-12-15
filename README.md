@@ -47,7 +47,7 @@ The tool does not replace process owners, security review, or measured validatio
 
 ![Booking and referrals](docs/screenshots/lookout.jpg)
 
-Select a step to change its text, order or completion state. The checklist can be copied or imported into Notion as Markdown. The original assessment and its PDF, Markdown and n8n exports stay unchanged. Save the checklist before opening a different brief.
+Choose **Guide me** to draft a trigger, action and outcome. Select a step for a practical template, or open **Setup help** for an optional tool and official guide. Marking a step done advances to the next unfinished step. The checklist can be copied or imported into Notion as Markdown. The original assessment and its PDF, Markdown and n8n exports stay unchanged. Save the checklist before opening a different brief.
 
 The booking and referral buttons use separate campaign tags on Yonis’s Cal.com link. When analytics is configured, count `contact_clicked` for `calcom` and `referral_copied` separately. Neither event confirms a booked call. No workflow or identifying detail is placed in the URL.
 

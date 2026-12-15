@@ -212,7 +212,7 @@ function buildMeaning(
 function buildProposedSteps(text: string, steps: string[], intent: WorkflowIntent): string[] {
   if (intent !== "create") return steps;
   // Preserve explicit instructions before suggesting a pattern for a one-line goal.
-  if (steps.length >= 4) return steps;
+  if (steps.length >= 3) return steps;
   const goal = steps[0];
   const checkGoal = `Verify the result against the original request: ${goal}`;
   if (steps.length === 1 && !/\b(no|never|without|not|avoid|only|don’t|don't)\b/i.test(text)) {
@@ -492,7 +492,7 @@ function detectBottlenecks(text: string, steps: string[], friction: EvidenceItem
     return [
       {
         step: steps.find((step) => /excel|export|row|field/i.test(step)) ?? steps[0] ?? "Intake",
-        issue: "Intake quality may set the pace for later handoffs",
+        issue: "Missing or duplicate rows can hold up the next step.",
         evidence: "Spreadsheet or row work was mentioned; whether cleanup delays later steps needs checking.",
         kind: "inference",
       },
@@ -502,7 +502,7 @@ function detectBottlenecks(text: string, steps: string[], friction: EvidenceItem
     return [
       {
         step: steps.find((step) => /monitor|status|day/i.test(step)) ?? "Monitoring",
-        issue: "Recurring status checks may limit throughput",
+        issue: "Checking every case can leave less time to resolve urgent ones.",
         evidence: "Monitoring or status checks were mentioned; whether they poll rather than use alerts needs checking.",
         kind: "inference",
       },
