@@ -69,7 +69,7 @@ export async function POST(req: Request) {
     sourceMaterial,
     abortSignal: AbortSignal.any([req.signal, AbortSignal.timeout(LIVE_TIMEOUT_MS)]),
     onDone: admission.release,
-    onModelError: (label, error) => console.error(`[optimize] ${label} failed`, error),
+    onModelError: () => console.error("[optimize] Model request failed"),
   });
 }
 

@@ -94,7 +94,7 @@ export function buildDemoReply(material: string, intentHint?: WorkflowIntent | n
   const automations = intent === "create" ? [] : detectAutomations(affirmed);
   const proposedSteps = buildProposedSteps(affirmed, usableSteps, intent);
   const doThis = intent === "create"
-    ? [{ action: proposedSteps[0], why: "Test the starting point with one real example before automating it.", example: "" }]
+    ? [{ action: proposedSteps[0], why: "Try a small example first so you can adjust the rest of the plan.", example: proposedSteps[1] ?? "" }]
     : detectDoThis(affirmed, automations);
   const missing: string[] = [];
   if (facts.minutesPerRun == null || facts.runsPerWeek == null) missing.push("volume");
@@ -110,7 +110,7 @@ export function buildDemoReply(material: string, intentHint?: WorkflowIntent | n
       ? "About how many minutes does one run take, and how many times does it happen in a typical week?"
       : null;
 
-  const firstMove =
+  const firstMove = intent === "create" ? proposedSteps[0] :
     doThis[0]
       ? `${doThis[0].action}. ${doThis[0].example ? `Example: ${doThis[0].example}` : doThis[0].why}`
       : opportunities[0]

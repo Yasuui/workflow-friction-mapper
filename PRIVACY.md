@@ -6,11 +6,15 @@ Workflow Friction Mapper is a chat agent that reads the workflow you share in or
 
 1. You paste a process, tap a starter, or attach a file in the chat.
 2. That message (and parsed attachment text) is posted to /api/optimize.
-3. Demo mode (no OPENAI_API_KEY): a local streamed brief is generated on the server from what you shared. It does not call a model provider.
-4. Live mode (key present): the same payload is sent to OpenAI (gpt-5-mini by default) so the agent can read it.
+3. Demo mode (no configured provider): a local streamed brief is generated on the server from what you shared. It does not call a model provider.
+4. Live mode (key present): the same payload is sent to the configured model provider so the agent can read it.
 5. Copy and download (Markdown/PDF) run in the browser.
 6. Refreshing or starting a new chat clears the thread from memory.
 7. A small set of cookieless, anonymous product events may be sent to PostHog.
+
+## Sharing and referrals
+
+Checklist edits stay in this open brief. The booking and referral links point to Cal.com with fixed campaign tags only. Copying a referral link does not send a message. Opening it takes you to Cal.com, where you choose whether to share your contact details. Optional analytics count booking clicks and referral copies, not completed bookings. Setup guides open external sites without workflow details.
 
 ## Anonymous product analytics
 

@@ -1,6 +1,7 @@
 "use client";
 
-import { FormEvent, KeyboardEvent, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { Lookout } from "@/components/Lookout";
+import { FormEvent, KeyboardEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport, type UIMessage } from "ai";
@@ -66,7 +67,7 @@ function userSourceOf(messages: UIMessage[]): string {
       else if (part.type === "data-source") chunks.push(readSourcePart(part.data));
     }
   }
-  return chunks.filter(Boolean).join("\n");
+  return chunks.filter(Boolean).join("\n\n");
 }
 
 function readSourcePart(data: unknown): string {
@@ -145,19 +146,6 @@ function briefSummary(report: AgentReport): string {
   return parts.join(" · ");
 }
 
-// Below this width the brief is a full-screen overlay rather than a side pane.
-const OVERLAY_QUERY = "(max-width: 1023px)";
-
-function subscribeOverlayLayout(onChange: () => void) {
-  const query = window.matchMedia(OVERLAY_QUERY);
-  query.addEventListener("change", onChange);
-  return () => query.removeEventListener("change", onChange);
-}
-
-function useOverlayLayout(): boolean {
-  return useSyncExternalStore(subscribeOverlayLayout, () => window.matchMedia(OVERLAY_QUERY).matches, () => false);
-}
-
 function isTypingTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
   return target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName);
@@ -171,8 +159,9 @@ export function WorkflowChat() {
   const usedExampleRef = useRef(false);
   const [mode, setMode] = useState<"demo" | "live" | "unknown">("unknown");
   // The canvas shows one brief at a time; older briefs in the thread can be reopened by message id.
-  const [canvas, setCanvas] = useState<{ id: string; report: AgentReport } | null>(null);
-  const [mobileCanvasOpen, setMobileCanvasOpen] = useState(false);
+  const [canvas, setCanvas] = useState<{ id: string; report: AgentReport; source: string; createdAt: string } | null>(null);
+  const [snapshots, setSnapshots] = useState<Record<string, NonNullable<typeof canvas>>>({});
+  const [canvasOpen, setCanvasOpen] = useState(false);
   const [intent, setIntent] = useState<WorkflowIntent | null>(null);
   const [exampleDraft, setExampleDraft] = useState("");
   const logRef = useRef<HTMLDivElement>(null);
@@ -187,10 +176,15 @@ export function WorkflowChat() {
     onError: (failure) => setError(readableChatError(failure)),
     onFinish: ({ message, messages: all, isError, isAbort }) => {
       if (isError || isAbort) return;
-      const report = splitAgentOutput(textOf(message), userSourceOf(all)).report;
+      const source = userSourceOf(all);
+      const report = splitAgentOutput(textOf(message), source).report;
       if (!report) return;
-      setCanvas({ id: message.id, report });
-      setMobileCanvasOpen(true);
+      const snapshot = { id: message.id, report, source, createdAt: new Date().toLocaleString(undefined, {
+        month: "short", day: "numeric", hour: "numeric", minute: "2-digit"
+      }) };
+      setSnapshots((previous) => ({ ...previous, [message.id]: snapshot }));
+      setCanvas(snapshot);
+      setCanvasOpen(true);
       captureProductEvent("analysis_completed", {
         ...resultContextFromAgent(report),
         primary_opportunity: report.opportunities.length || report.doThis.length ? "named" : "none",
@@ -200,13 +194,11 @@ export function WorkflowChat() {
   });
 
   const busy = status === "submitted" || status === "streaming";
-  const userSource = useMemo(() => userSourceOf(messages), [messages]);
   const hasUser = messages.some((message) => message.role === "user");
   const showIntentPicker = !hasUser;
-  const canvasOverlayOpen = Boolean(canvasReport && mobileCanvasOpen);
+  const canvasOverlayOpen = Boolean(canvasReport && canvasOpen);
   // While the overlay covers the screen, everything behind it is inert so focus stays in the brief.
-  const overlayLayout = useOverlayLayout();
-  const canvasModal = canvasOverlayOpen && overlayLayout;
+  const canvasModal = canvasOverlayOpen;
 
   useEffect(() => {
     captureProductEvent("mapper_viewed", { acquisition_source: acquisitionSource() });
@@ -242,12 +234,12 @@ export function WorkflowChat() {
     field.style.height = `${field.scrollHeight}px`;
   }, [draft]);
 
-  // "/" jumps to the composer from anywhere; Escape closes the brief overlay on small screens.
+  // "/" jumps to the composer from anywhere; Escape closes the brief overlay at every width.
   useEffect(() => {
     function onKey(event: globalThis.KeyboardEvent) {
       if (canvasModal) {
         // The composer sits behind the overlay, so "/" does nothing until the brief closes.
-        if (event.key === "Escape") setMobileCanvasOpen(false);
+        if (event.key === "Escape") setCanvasOpen(false);
         return;
       }
       if (event.key === "/" && !event.metaKey && !event.ctrlKey && !event.altKey && !isTypingTarget(event.target)) {
@@ -342,9 +334,9 @@ export function WorkflowChat() {
     composerRef.current?.focus();
   }
 
-  function openBrief(id: string, report: AgentReport) {
-    setCanvas({ id, report });
-    setMobileCanvasOpen(true);
+  function openBrief(id: string) {
+    setCanvas(snapshots[id]);
+    setCanvasOpen(true);
     document.getElementById("brief-canvas")?.focus({ preventScroll: true });
   }
 
@@ -358,7 +350,8 @@ export function WorkflowChat() {
     setUsedExample(false);
     usedExampleRef.current = false;
     setCanvas(null);
-    setMobileCanvasOpen(false);
+    setSnapshots({});
+    setCanvasOpen(false);
     setIntent(null);
     setExampleDraft("");
     pinToBottom.current = true;
@@ -469,7 +462,7 @@ export function WorkflowChat() {
             <span className="label-short" aria-hidden="true">{MODE_SHORT[mode]}</span>
           </span>
           {canvasReport ? (
-            <button type="button" className="ghost-button is-outlined canvas-toggle" onClick={() => setMobileCanvasOpen(true)}>
+            <button type="button" className="ghost-button is-outlined canvas-toggle" onClick={() => setCanvasOpen(true)}>
               <BriefIcon />
               Brief
             </button>
@@ -528,12 +521,12 @@ export function WorkflowChat() {
               ) : null}
               {thread.map((message, index) => {
                 const raw = textOf(message);
-                const parsed = message.role === "assistant" ? splitAgentOutput(raw, userSource) : { prose: raw, report: null, streamingFence: false };
+                const parsed = message.role === "assistant" ? splitAgentOutput(raw) : { prose: raw, report: null, streamingFence: false };
                 const isLast = index === thread.length - 1;
                 const streamingThis = isLast && message.role === "assistant" && status === "streaming";
                 const files = fileNames(message);
                 const turnMood: StickerMood = streamingThis ? "streaming" : (parsed.report ? "done" : "idle");
-                const report = parsed.report;
+                const report = snapshots[message.id]?.report;
                 return (
                   <article key={message.id} className={`turn ${message.role}`}>
                     {message.role === "assistant" ? (
@@ -567,14 +560,14 @@ export function WorkflowChat() {
                         <button
                           type="button"
                           className={`brief-chip ${canvas?.id === message.id ? "is-active" : ""}`}
-                          onClick={() => openBrief(message.id, report)}
+                          onClick={() => openBrief(message.id)}
                         >
                           <span className="brief-chip-icon" aria-hidden="true"><BriefIcon /></span>
                           <span className="brief-chip-copy">
                             <strong>{briefKicker(report.intent)}</strong>
                             <span>{briefSummary(report)}</span>
                           </span>
-                          <span className="brief-chip-cta">{canvas?.id === message.id ? "Showing" : "Open"}</span>
+                          <span className="brief-chip-cta">Open →</span>
                         </button>
                       ) : null}
                     </div>
@@ -591,6 +584,7 @@ export function WorkflowChat() {
                 </article>
               ) : null}
             </div>
+            {showIntentPicker && <Lookout />}
           </div>
 
           {!showIntentPicker && composer}
@@ -600,11 +594,12 @@ export function WorkflowChat() {
           <BriefCanvas
             key={canvas.id}
             report={canvas.report}
-            source={userSource}
+            source={canvas.source}
+            createdAt={canvas.createdAt}
             usedExample={usedExample}
-            open={mobileCanvasOpen}
+            open={canvasOpen}
             modal={canvasModal}
-            onClose={() => setMobileCanvasOpen(false)}
+            onClose={() => setCanvasOpen(false)}
           />
         ) : null}
       </div>

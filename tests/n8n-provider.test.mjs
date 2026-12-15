@@ -87,3 +87,16 @@ test("model provider: demo without keys, OpenAI by default, any compatible endpo
   // A compatible endpoint without an explicit model stays in demo rather than guessing one.
   assert.equal(liveConfig({ LLM_BASE_URL: "https://api.groq.com/openai/v1", LLM_API_KEY: "x" }).mode, "demo");
 });
+
+test("Gemini Gateway trial uses one configured chat model without a paid fallback", () => {
+  const config = liveConfig({
+    LLM_API_KEY: "fixture",
+    LLM_BASE_URL: "https://ai-gateway.vercel.sh/v1",
+    MODEL: "google/gemini-3.1-flash-lite",
+  });
+  assert.equal(config.mode, "live");
+  const attempts = config.attempts();
+  assert.equal(attempts.length, 1);
+  assert.equal(attempts[0].model.modelId, "google/gemini-3.1-flash-lite");
+  assert.equal(attempts[0].providerOptions, undefined);
+});

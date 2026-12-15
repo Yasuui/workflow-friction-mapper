@@ -41,9 +41,15 @@ The tool does not replace process owners, security review, or measured validatio
 
 ## Product views
 
-![Editable study workflow](docs/screenshots/planner-1440.jpg)
+![Editable study workflow](docs/screenshots/checklist.jpg)
 
-![Checklist with one step complete](docs/screenshots/checklist.jpg)
+![Interactive workflow map](docs/screenshots/planner-1440.jpg)
+
+![Booking and referrals](docs/screenshots/lookout.jpg)
+
+Select a step to change its text, order or completion state. The checklist can be copied or imported into Notion as Markdown. The original assessment and its PDF, Markdown and n8n exports stay unchanged. Save the checklist before opening a different brief.
+
+The booking and referral buttons use separate campaign tags on Yonis’s Cal.com link. When analytics is configured, count `contact_clicked` for `calcom` and `referral_copied` separately. Neither event confirms a booked call. No workflow or identifying detail is placed in the URL.
 
 [Tablet](docs/screenshots/planner-834.jpg) · [Phone](docs/screenshots/planner-390.jpg)
 
@@ -125,7 +131,7 @@ Copy / workflow-optimization-brief.md / .pdf
 Design choices worth knowing:
 
 - **Facts vs inferences is a data field, not wording.** Every evidence item carries `kind: "fact" | "inference"`, so the UI, the Markdown and the PDF can't drift apart.
-- **Hours come from code, not the model.** Annual hours are computed from the user's own numbers and passed to the model as a fact; the prompt forbids inventing them. The parser does not yet reject a figure the model makes up anyway. That check belongs in the live-model eval set.
+- **Hours come from code, not the model.** Annual hours are computed from the user's own numbers and passed to the model as a fact; the prompt forbids inventing them. The report recomputes its workload field from the input. Free-form model prose still needs review.
 - **The browser history is untrusted.** The server rebuilds each message from an allowlist instead of forwarding the client's payload.
 
 Core stack: Next.js, React, TypeScript, Vercel AI SDK, Tailwind CSS, and Vercel.

@@ -116,9 +116,16 @@ export function hasUsableDescription(conversation: ConversationTurn[], attachmen
 }
 
 export function extractFacts(text: string): ExtractedFacts {
+  // Newer turns can revise one quantity without restating the other.
+  let minutesPerRun: number | null = null;
+  let runsPerWeek: number | null = null;
+  for (const turn of text.split(/\n\s*\n|\bcorrection:\s*/i)) {
+    minutesPerRun = extractMinutesPerRun(turn) ?? minutesPerRun;
+    runsPerWeek = extractRunsPerWeek(turn) ?? runsPerWeek;
+  }
   return {
-    minutesPerRun: extractMinutesPerRun(text),
-    runsPerWeek: extractRunsPerWeek(text),
+    minutesPerRun,
+    runsPerWeek,
     handoffs: extractHandoffs(text),
     sensitivity: extractSensitivity(text),
   };

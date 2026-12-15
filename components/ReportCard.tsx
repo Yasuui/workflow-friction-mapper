@@ -1,6 +1,9 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { RouteMap } from "@/components/RouteMap";
+import { Lookout } from "@/components/Lookout";
+import { routeTitle, setupGuide } from "@/lib/route-plan";
+import { useEffect, useState } from "react";
 import {
   BRIEF_N8N_FILENAME,
   briefKicker,
@@ -13,8 +16,6 @@ import {
   quoteAppearsIn,
   reportToMarkdown,
   reportToPlainText,
-  stepCaption,
-  stepIsFriction,
   stripKindPrefix,
 } from "@/lib/agent-protocol";
 import { downloadBriefMarkdown, downloadBriefPdf, saveNamedFile } from "@/lib/brief-export";
@@ -27,7 +28,6 @@ const FEEDBACK_REASON: Record<"yes" | "partly" | "no", FeedbackReason> = {
   no: "wrong_priority",
 };
 
-type SectionId = "overview" | "plan" | "actions" | "workflow" | "evidence";
 type EvidenceFilter = "all" | EvidenceKind;
 
 function KindPill({ kind }: { kind: EvidenceKind }) {
@@ -63,45 +63,11 @@ const PILOT_STEPS = [
   "Stop or roll back if a request is lost or routed wrongly.",
 ];
 
-function PilotChecklist({ steps }: { steps: string[] }) {
-  const [checked, setChecked] = useState<number[]>([]);
-  const [status, setStatus] = useState("");
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(steps.map((step, i) =>
-        `- [${checked.includes(i) ? "x" : " "}] ${step}`).join("\n"));
-      setStatus("Copied");
-    } catch {
-      setStatus("Copy blocked. Select the steps to copy manually.");
-    }
-  }
-  return (
-    <section className="pilot" aria-label="Trial checklist">
-      <div className="section-head">
-        <h3>Try it once <span aria-live="polite">{checked.length}/{steps.length}</span></h3>
-        <button type="button" className="ghost-button is-outlined" onClick={copy}>Copy checklist</button>
-      </div>
-      {steps.map((step, i) => (
-        <label key={i}>
-          <input type="checkbox" checked={checked.includes(i)} onChange={(event) => {
-            setChecked(event.target.checked ? [...checked, i] : checked.filter((n) => n !== i));
-            setStatus("");
-          }} />
-          <span>{step}</span>
-        </label>
-      ))}
-      <small role="status">{status || "Copy to keep your progress before refining or leaving."}</small>
-    </section>
-  );
-}
-
-export function ReportCard({ report, source, usedExample }: { report: AgentReport; source: string; usedExample: boolean }) {
+export function ReportCard({ report, source, createdAt, usedExample }: { report: AgentReport; source: string; createdAt: string; usedExample: boolean }) {
   const [copyStatus, setCopyStatus] = useState("Copy");
   const [feedbackValue, setFeedbackValue] = useState<"yes" | "partly" | "no" | null>(null);
   const [feedbackSent, setFeedbackSent] = useState(false);
   const [evidenceFilter, setEvidenceFilter] = useState<EvidenceFilter>("all");
-  const [activeSection, setActiveSection] = useState<SectionId>("overview");
-  const scrollRef = useRef<HTMLDivElement>(null);
   const context = resultContextFromAgent(report);
   const { facts, assumptions } = factsAndAssumptions(report);
   const subtitle = workflowTitle(report);
@@ -113,55 +79,26 @@ export function ReportCard({ report, source, usedExample }: { report: AgentRepor
         why: stripKindPrefix(item.rationale),
         example: stripKindPrefix(item.evidence),
       }));
-  const workflowSteps = report.intent === "create"
-    ? (report.proposedSteps.length ? report.proposedSteps : report.steps)
-    : report.steps;
-  const workflowLabel = report.intent === "create" ? "Proposed workflow" : "Workflow";
-  const markFriction = report.intent !== "create";
-  const frictionSteps = markFriction ? workflowSteps.filter((step) => stepIsFriction(report, step)).length : 0;
   const issueCount = report.friction.length + report.bottlenecks.length;
   const evidenceTotal = facts.length + assumptions.length;
   const claims = [...report.friction, ...report.bottlenecks, ...report.opportunities];
   const linked = claims.filter((item) => quoteAppearsIn(item.evidence, source));
-  const unlinkedCount = claims.length - linked.length + report.assumptions.length;
-  const leadQuote = linked[0] ?? null;
-  const abstained = !doThis.length && !report.friction.length && !report.automations.length;
+  const abstained = !report.proposedSteps.length && !doThis.length && !report.friction.length && !report.automations.length;
   const keep = (item: EvidenceItem) => evidenceFilter === "all" || item.kind === evidenceFilter;
   const friction = report.friction.filter(keep);
   const bottlenecks = report.bottlenecks.filter(keep);
   const countKind = (kind: EvidenceKind) =>
     [...report.friction, ...report.bottlenecks].filter((item) => item.kind === kind).length;
 
-  const sections: Array<{ id: SectionId; label: string; count?: number }> = [{ id: "overview", label: "Overview" }];
-  sections.push({ id: "plan", label: "Build plan", count: report.buildPlan?.steps.length || undefined });
-  if (doThis.length || report.automations.length) sections.push({ id: "actions", label: "Actions", count: doThis.length + report.automations.length });
-  if (workflowSteps.length) sections.push({ id: "workflow", label: workflowLabel, count: workflowSteps.length });
-  if (issueCount || evidenceTotal) sections.push({ id: "evidence", label: "Evidence", count: issueCount });
+  const headline = routeTitle(report.steps.join(" ") || subtitle);
+  const guide = setupGuide(headline);
+  const concern = report.bottlenecks[0] ?? report.friction[0];
 
   useEffect(() => {
     if (copyStatus === "Copy") return;
     const timeout = window.setTimeout(() => setCopyStatus("Copy"), 2000);
     return () => window.clearTimeout(timeout);
   }, [copyStatus]);
-
-  function onScroll() {
-    const container = scrollRef.current;
-    if (!container) return;
-    const top = container.getBoundingClientRect().top;
-    const atBottom = container.scrollHeight - container.scrollTop - container.clientHeight < 8;
-    let current: SectionId = sections[0].id;
-    for (const section of sections) {
-      const el = document.getElementById(`brief-${section.id}`);
-      if (el && el.getBoundingClientRect().top - top <= 56) current = section.id;
-    }
-    if (atBottom) current = sections[sections.length - 1].id;
-    if (current !== activeSection) setActiveSection(current);
-  }
-
-  function jumpTo(id: SectionId) {
-    setActiveSection(id);
-    document.getElementById(`brief-${id}`)?.scrollIntoView({ block: "start" });
-  }
 
   async function copyBrief() {
     try {
@@ -203,11 +140,8 @@ export function ReportCard({ report, source, usedExample }: { report: AgentRepor
   return (
     <section className="report-card" aria-label="Workflow optimization brief">
       <header className="report-card-head">
-        <div className="report-title-row">
-          <div className="report-title">
-            <h2>{briefKicker(report.intent)}</h2>
-            <p className="report-kicker"><span className="report-subject">{subtitle}</span> · Proposed, not running</p>
-          </div>
+        <details className="export-group">
+          <summary>Export original ↓</summary>
           <div className="results-actions" role="group" aria-label="Brief tools">
             <button type="button" onClick={copyBrief} aria-live="polite">
               <CopyIcon />
@@ -226,112 +160,33 @@ export function ReportCard({ report, source, usedExample }: { report: AgentRepor
               n8n
             </button>
           </div>
-        </div>
-        <nav className="brief-tabs" aria-label="Brief sections">
-          {sections.map((section) => (
-            <button
-              key={section.id}
-              type="button"
-              aria-current={activeSection === section.id}
-              onClick={() => jumpTo(section.id)}
-            >
-              {section.label}
-              {section.count ? <span className="tab-count">{section.count}</span> : null}
-            </button>
-          ))}
-        </nav>
+        </details>
       </header>
-
-      <div className="report-scroll" ref={scrollRef} onScroll={onScroll}>
+      <div className="report-scroll">
         <div className="report-inner">
-          <section className="brief-section" id="brief-overview" aria-label="Overview">
-            <div className={`first-move ${abstained ? "is-abstained" : ""}`}>
-              <span className="panel-label">{abstained ? "No supported improvement yet" : "Recommended move"}</span>
-              <p>{stripKindPrefix(report.firstMove) || "Name the step that still needs a person every time."}</p>
-              {leadQuote ? (
-                <figure className="lead-quote">
-                  <blockquote>{stripKindPrefix(leadQuote.evidence).replace(/^[“"]|[”"]$/g, "")}</blockquote>
-                  <figcaption>From your description{"step" in leadQuote && leadQuote.step ? ` · ${stripKindPrefix(leadQuote.step)}` : ""}</figcaption>
-                </figure>
-              ) : null}
+          <div className="assessment">
+            <div>
+              <span className="folio">{briefKicker(report.intent)} · {createdAt}</span>
+              <h2>{headline}</h2>
+              <p>{usedExample ? "Example" : "Based on your input"} · Proposed plan
+                {report.hours.annualManual != null && <> · {formatHours(report.hours.annualManual)} manual hrs/year</>}
+              </p>
             </div>
-
-            {!abstained && (report.intent === "create" ? workflowSteps.length : doThis.length) > 0 && (
-              <PilotChecklist steps={report.intent === "create" ? workflowSteps : doThis.map((item) => item.action)} />
-            )}
-
-            {report.question ? (
-              <p className="report-question"><strong>Open question</strong>{report.question}</p>
-            ) : null}
-
-            {meaning ? (
-              <div className="meaning-panel">
-                <span className="panel-label">What this is telling you</span>
-                <p>{meaning}</p>
-              </div>
-            ) : null}
-
-            <dl className="proof-strip">
-              <div>
-                <dt>Manual workload</dt>
-                <dd>
-                  {report.hours.annualManual != null ? <>{formatHours(report.hours.annualManual)}<small> hrs/yr</small></> : <span className="is-muted">Not stated</span>}
-                </dd>
-                <span>{report.hours.annualManual != null ? "From your stated volume. Workload, not savings." : "Add minutes per run and runs per week."}</span>
-              </div>
-              <div>
-                <dt>{report.intent === "create" ? "Proposed steps" : "Steps mapped"}</dt>
-                <dd>{workflowSteps.length}</dd>
-                <span>{markFriction ? `${frictionSteps} with possible friction` : "ready to pilot"}</span>
-              </div>
-              <div>
-                <dt>Traceable to your words</dt>
-                <dd>{linked.length}<small> of {claims.length}</small></dd>
-                <span>{unlinkedCount} assumption{unlinkedCount === 1 ? "" : "s"} labelled as such</span>
-              </div>
-            </dl>
-
-            {!abstained && report.intent !== "create" ? (
-              <div className="pilot-panel">
-                <span className="panel-label">How to test it</span>
-                <ol>
-                  {PILOT_STEPS.map((step) => <li key={step}>{step}</li>)}
-                </ol>
-              </div>
-            ) : null}
-          </section>
-
-          <section className="brief-section" id="brief-plan" aria-labelledby="plan-title">
-            <div className="section-head">
-              <h3 className="panel-label" id="plan-title">Build plan</h3>
-              <span className="section-note">Confirm anything marked “Needs confirmation” before building</span>
+            <div className="prescription">
+              <span className="folio">{abstained ? "More detail needed" : "Recommended move"}</span>
+              <h3>{stripKindPrefix(report.firstMove) || "Describe the step that takes the most work."}</h3>
+              {concern && <p>Possible blocker · {stripKindPrefix(concern.issue)}</p>}
             </div>
-            {report.buildPlan ? (
-              <ol className="build-plan">
-                {planRows(report.buildPlan).map((row, index) => (
-                  <li className="plan-row" key={row.label}>
-                    <div className="plan-row-title">
-                      <span className="plan-number" aria-hidden="true">{String(index + 1).padStart(2, "0")}</span>
-                      <h4>{row.label}</h4>
-                    </div>
-                    {Array.isArray(row.value) ? (
-                      <ul className={row.numbered ? "is-numbered" : undefined}>
-                        {row.value.length
-                          ? row.value.map((item, itemIndex) => <li key={`${item}-${itemIndex}`}><PlanText text={item} /></li>)
-                          : <li><PlanText text="Needs confirmation" /></li>}
-                      </ul>
-                    ) : (
-                      <p><PlanText text={row.value || "Needs confirmation"} /></p>
-                    )}
-                  </li>
-                ))}
-              </ol>
-            ) : (
-              <p className="plan-notice">This reply has no build plan yet. Ask Mapper to add a trigger, inputs, review steps and failure handling.</p>
-            )}
-          </section>
-
-          {doThis.length > 0 || report.automations.length > 0 ? (
+          </div>
+          {!abstained && <RouteMap report={report} />}
+          {!abstained && <div className="field-note">
+            <div><span className="folio">Optional setup · {guide.tool}</span><p>{guide.action}</p></div>
+            <a href={guide.url} target="_blank" rel="noreferrer">Official guide ↗</a>
+          </div>}
+          {report.question && <p className="report-question"><strong>Refine in chat</strong>{report.question}</p>}
+          <div className="appendix">
+          {(doThis.length > 0 || report.automations.length > 0) && <details>
+            <summary>Solutions to try</summary>
             <section className="brief-section" id="brief-actions" aria-label="Actions">
               {doThis.length > 0 ? (
                 <>
@@ -372,41 +227,44 @@ export function ReportCard({ report, source, usedExample }: { report: AgentRepor
                 </>
               ) : null}
             </section>
-          ) : null}
 
-          {workflowSteps.length > 0 ? (
-            <section className="brief-section" id="brief-workflow" aria-label={workflowLabel}>
-              <div className="section-head">
-                <span className="panel-label">{workflowLabel}</span>
-                {markFriction && frictionSteps > 0 ? (
-                  <span className="legend" aria-hidden="true">
-                    <span><i />Step</span>
-                    <span><i className="is-friction" />Friction</span>
-                  </span>
-                ) : null}
-              </div>
-              <ol className="spine-list">
-                {workflowSteps.map((step, index) => {
-                  const flagged = markFriction && stepIsFriction(report, step);
-                  const caption = markFriction ? stepCaption(report, step) : "";
-                  const last = index === workflowSteps.length - 1;
-                  return (
-                    <li key={`${step}-${index}`} className={last ? "is-last" : ""}>
-                      {last ? null : <span className={`spine-line ${flagged ? "is-friction" : ""}`} aria-hidden="true" />}
-                      <span className={`spine-index ${flagged ? "is-friction" : ""}`}>
-                        {String(index + 1).padStart(2, "0")}
-                      </span>
-                      <div className={`spine-card ${flagged ? "is-friction" : ""}`}>
-                        <strong>{step}</strong>
-                        {caption ? <p><span className="sr-only">Friction: </span>{caption}</p> : null}
-                      </div>
-                    </li>
-                  );
-                })}
+          </details>}
+          <details><summary>Implementation &amp; checks</summary>
+          <section className="brief-section" id="brief-plan" aria-labelledby="plan-title">
+            <div className="section-head">
+              <h3 className="panel-label" id="plan-title">Build plan</h3>
+              <span className="section-note">Confirm anything marked “Needs confirmation” before building</span>
+            </div>
+            {report.buildPlan ? (
+              <ol className="build-plan">
+                {planRows(report.buildPlan).map((row, index) => (
+                  <li className="plan-row" key={row.label}>
+                    <div className="plan-row-title">
+                      <span className="plan-number" aria-hidden="true">{String(index + 1).padStart(2, "0")}</span>
+                      <h4>{row.label}</h4>
+                    </div>
+                    {Array.isArray(row.value) ? (
+                      <ul className={row.numbered ? "is-numbered" : undefined}>
+                        {row.value.length
+                          ? row.value.map((item, itemIndex) => <li key={`${item}-${itemIndex}`}><PlanText text={item} /></li>)
+                          : <li><PlanText text="Needs confirmation" /></li>}
+                      </ul>
+                    ) : (
+                      <p><PlanText text={row.value || "Needs confirmation"} /></p>
+                    )}
+                  </li>
+                ))}
               </ol>
-            </section>
-          ) : null}
+            ) : (
+              <p className="plan-notice">This reply has no build plan yet. Ask Mapper to add a trigger, inputs, review steps and failure handling.</p>
+            )}
+          </section>
 
+          {report.intent !== "create" && !abstained && <ol className="pilot-panel">{PILOT_STEPS.map((step) => <li key={step}>{step}</li>)}</ol>}
+          </details>
+          <details><summary>Evidence &amp; assumptions</summary>
+            {meaning && <div className="meaning-panel"><span className="panel-label">What this is telling you</span><p>{meaning}</p></div>}
+            {claims.length > 0 && <p>{linked.length} of {claims.length} claims quote your input.</p>}
           {issueCount > 0 || evidenceTotal > 0 ? (
             <section className="brief-section" id="brief-evidence" aria-label="Evidence">
               {issueCount > 0 ? (
@@ -473,9 +331,8 @@ export function ReportCard({ report, source, usedExample }: { report: AgentRepor
               ) : null}
             </section>
           ) : null}
-        </div>
-      </div>
-
+          </details>
+          </div>
       <aside className="feedback-panel compact-feedback" aria-labelledby="feedback-title">
         {feedbackSent ? (
           <div className="feedback-thanks" role="status">
@@ -500,7 +357,9 @@ export function ReportCard({ report, source, usedExample }: { report: AgentRepor
           </>
         )}
       </aside>
-      <span hidden>{usedExample ? "example" : "custom"}</span>
+        </div>
+        <Lookout />
+      </div>
     </section>
   );
 }
