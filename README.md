@@ -32,7 +32,7 @@ Teams often automate a process before they understand it. This agent is the firs
 
 1. **Choose a goal.** Start from scratch, improve a process or find a bottleneck. Edit a sample or enter your own workflow and select Make plan.
 2. **Read what you share.** Text, Markdown, CSV, JSON, and PDF text go to the optimizer. Images go to the live model when a key is present.
-3. **Try the checklist.** Tick off a pilot run in the brief and copy progress before refining. Checks live only in the current brief. Claims are facts from your material or labeled inferences — no invented hours or tools.
+3. **Try the checklist.** Use More ideas to insert a suggested change after a step. Send corrections below the map. History reopens each version with its own edits and checks. Claims are facts from your material or labeled inferences — no invented hours or tools.
 4. **Take it with you.** Copy, download Markdown (`workflow-optimization-brief.md`), PDF (`workflow-optimization-brief.pdf`), or an inert **n8n workflow scaffold** (`workflow-scaffold.n8n.json`): one placeholder node per plan step, named by what it does, with notes for review, failure handling and launch tests. Example: [`docs/n8n/example-data-review.n8n.json`](docs/n8n/example-data-review.n8n.json).
 
 Without a model key the UI runs in **demo mode** (the rule-based agent, grounded in what you typed). With `OPENAI_API_KEY`, `/api/optimize` uses **gpt-5-mini** (`MODEL`, fallback `gpt-4.1-mini`). Set `LLM_BASE_URL`, `LLM_API_KEY` and `MODEL` to use any OpenAI-compatible endpoint instead, including free and low-cost models. See [`.env.example`](.env.example) and [`lib/model-provider.ts`](lib/model-provider.ts).
@@ -47,7 +47,7 @@ The tool does not replace process owners, security review, or measured validatio
 
 ![Booking and referrals](docs/screenshots/lookout.jpg)
 
-Choose **Guide me** to draft a trigger, action and outcome. Select a step for a practical template, or open **Setup help** for an optional tool and official guide. Marking a step done advances to the next unfinished step. The checklist can be copied or imported into Notion as Markdown. The original assessment and its PDF, Markdown and n8n exports stay unchanged. Save the checklist before opening a different brief.
+Choose **Guide me** to draft a trigger, action and outcome. Select a step for a practical template, or open **Setup help** for an optional tool and official guide. Marking a step done advances to the next unfinished step. The checklist can be copied or imported into Notion as Markdown. The original assessment and its PDF, Markdown and n8n exports stay unchanged. Checklist edits stay in this tab and are excluded from follow-up messages. Save before refreshing or starting a new analysis.
 
 The booking and referral buttons use separate campaign tags on Yonis’s Cal.com link. When analytics is configured, count `contact_clicked` for `calcom` and `referral_copied` separately. Neither event confirms a booked call. No workflow or identifying detail is placed in the URL.
 

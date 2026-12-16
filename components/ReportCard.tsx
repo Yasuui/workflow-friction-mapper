@@ -14,7 +14,7 @@ import {
 import { Sheet } from "./Sheet";
 import { RouteMap } from "@/components/RouteMap";
 import { Lookout } from "@/components/Lookout";
-import { routeTitle, setupGuide } from "@/lib/route-plan";
+import { routeTitle, setupGuide, workflowIdeas, type WorkingPlan } from "@/lib/route-plan";
 import { useEffect, useState } from "react";
 import {
   BRIEF_N8N_FILENAME,
@@ -84,14 +84,22 @@ export function ReportCard({
   createdAt,
   usedExample,
   onRefine,
+  version,
+  plan,
+  savePlan,
 }: {
   onRefine: () => void;
+  version: number;
+  plan?: WorkingPlan;
+  savePlan: (plan: WorkingPlan) => void;
   report: AgentReport;
   source: string;
   createdAt: string;
   usedExample: boolean;
 }) {
-  const [panel, show] = useState<"export" | "actions" | "plan" | "evidence" | null>(null);
+  const [view, switchView] = useState<"steps" | "ideas" | "plan" | "evidence">("steps");
+  const [exporting, setExporting] = useState(false);
+  const ideas = workflowIdeas(report);
   const [copyStatus, setCopyStatus] = useState("Copy");
   const [feedbackValue, setFeedbackValue] = useState<"yes" | "partly" | "no" | null>(null);
   const [feedbackSent, setFeedbackSent] = useState(false);
@@ -100,19 +108,12 @@ export function ReportCard({
   const { facts, assumptions } = factsAndAssumptions(report);
   const subtitle = workflowTitle(report);
   const meaning = reportMeaning(report);
-  const doThis = report.doThis.length
-    ? report.doThis
-    : report.opportunities.slice(0, 3).map((item) => ({
-        action: stripKindPrefix(item.title),
-        why: stripKindPrefix(item.rationale),
-        example: stripKindPrefix(item.evidence),
-      }));
   const issueCount = report.friction.length + report.bottlenecks.length;
   const evidenceTotal = facts.length + assumptions.length;
   const claims = [...report.friction, ...report.bottlenecks, ...report.opportunities];
   const linked = claims.filter((item) => quoteAppearsIn(item.evidence, source));
   const abstained =
-    !report.proposedSteps.length && !doThis.length && !report.friction.length && !report.automations.length;
+    !report.proposedSteps.length && !ideas.length && !report.friction.length && !report.bottlenecks.length;
   const keep = (item: EvidenceItem) => evidenceFilter === "all" || item.kind === evidenceFilter;
   const friction = report.friction.filter(keep);
   const bottlenecks = report.bottlenecks.filter(keep);
@@ -168,42 +169,36 @@ export function ReportCard({
 
   return (
     <section className="report-card" aria-label="Workflow optimization brief">
-      <header className="report-card-head">
-        <button className="control" onClick={() => show("export")}>
-          <Download />
-          Export report
-        </button>
-        {panel === "export" && (
-          <Sheet title="Export original report" close={() => show(null)}>
-            <p>For edited steps and checkmarks, choose Save checklist on the map.</p>
-            <div className="export-options">
-              <button type="button" className="control" onClick={copyBrief} aria-live="polite">
-                <Clipboard />
-                {copyStatus}
-              </button>
-              <button type="button" className="control" onClick={downloadMd}>
-                <FileText />
-                Markdown
-              </button>
-              <button type="button" className="control" onClick={downloadPdf}>
-                <Download />
-                PDF
-              </button>
-              <button type="button" className="control" onClick={downloadN8n}>
-                <Workflow />
-                n8n template
-              </button>
-            </div>
-            <p>The n8n file contains placeholders. Review and configure each step before use.</p>
-          </Sheet>
-        )}
-      </header>
+      {exporting && (
+        <Sheet title="Export original report" close={() => setExporting(false)}>
+          <p>For edited steps and checkmarks, choose Save checklist on the map.</p>
+          <div className="export-options">
+            <button type="button" className="control" onClick={copyBrief} aria-live="polite">
+              <Clipboard />
+              {copyStatus}
+            </button>
+            <button type="button" className="control" onClick={downloadMd}>
+              <FileText />
+              Markdown
+            </button>
+            <button type="button" className="control" onClick={downloadPdf}>
+              <Download />
+              PDF
+            </button>
+            <button type="button" className="control" onClick={downloadN8n}>
+              <Workflow />
+              n8n template
+            </button>
+          </div>
+          <p>The n8n file contains placeholders. Review and configure each step before use.</p>
+        </Sheet>
+      )}
       <div className="report-scroll">
         <div className="report-inner">
           <div className="assessment">
             <div>
               <span className="folio">
-                {briefKicker(report.intent)} · {createdAt}
+                {briefKicker(report.intent)} · v{version} · {createdAt}
               </span>
               <h2>{headline}</h2>
               <p>
@@ -226,87 +221,62 @@ export function ReportCard({
               </div>
             )}
           </div>
-          {!abstained && <RouteMap report={report} guide={guide} />}
-          {report.question && (
+          <div className="workspace-nav">
+            <nav aria-label="Workspace views">
+              <button aria-pressed={view === "steps"} onClick={() => switchView("steps")}>
+                <ListChecks />
+                Workflow
+              </button>
+              {ideas.length > 0 && (
+                <button aria-pressed={view === "ideas"} onClick={() => switchView("ideas")}>
+                  <Lightbulb />
+                  More ideas <span aria-hidden="true">{ideas.length}</span>
+                </button>
+              )}
+              {report.buildPlan && (
+                <button aria-pressed={view === "plan"} onClick={() => switchView("plan")}>
+                  <Workflow />
+                  Build plan
+                </button>
+              )}
+              <button aria-pressed={view === "evidence"} onClick={() => switchView("evidence")}>
+                <BookOpen />
+                Evidence
+              </button>
+            </nav>
+            <button
+              aria-label="Export report"
+              title="Export report"
+              className="control"
+              onClick={() => setExporting(true)}
+            >
+              <Download />
+              <span>Export report</span>
+            </button>
+          </div>
+          {(view === "steps" || view === "ideas") && !abstained && (
+            <RouteMap
+              key={view}
+              report={report}
+              guide={guide}
+              plan={plan}
+              savePlan={savePlan}
+              ideas={view === "ideas" ? ideas : undefined}
+              onReturn={() => {
+                switchView("steps");
+                requestAnimationFrame(() =>
+                  document.querySelector<HTMLButtonElement>(".workspace-nav nav button")?.focus(),
+                );
+              }}
+            />
+          )}
+          {view === "steps" && report.question && (
             <button className="question-link" onClick={onRefine}>
               {report.question} <ArrowRight />
             </button>
           )}
-          <nav className="resources" aria-label="Report details">
-            {(report.intent !== "create" || doThis.length > 1 || report.automations.length > 0) &&
-              (doThis.length > 0 || report.automations.length > 0) && (
-                <button className="control quiet" onClick={() => show("actions")}>
-                  <Lightbulb />
-                  More ideas
-                </button>
-              )}
-            {report.buildPlan && (
-              <button className="control quiet" onClick={() => show("plan")}>
-                <ListChecks />
-                Build plan
-              </button>
-            )}
-            <button className="control quiet" onClick={() => show("evidence")}>
-              <BookOpen />
-              Evidence
-            </button>
-          </nav>
-          {panel === "actions" && (
-            <Sheet title="More ideas" close={() => show(null)}>
-              <section className="brief-section" id="brief-actions" aria-label="Actions">
-                {doThis.length > 0 ? (
-                  <>
-                    <div className="section-head">
-                      <span className="panel-label">This week</span>
-                    </div>
-                    <ol className="dothis-list">
-                      {doThis.map((item, index) => (
-                        <li key={`${item.action}-${index}`}>
-                          <span className="dothis-index">{index + 1}</span>
-                          <div>
-                            <strong>{item.action}</strong>
-                            {item.why ? <p>{item.why}</p> : null}
-                            {item.example ? <p className="quiet-example">{item.example}</p> : null}
-                          </div>
-                        </li>
-                      ))}
-                    </ol>
-                  </>
-                ) : null}
-
-                {report.automations.length > 0 ? (
-                  <>
-                    <div className="section-head">
-                      <span className="panel-label">Automation options</span>
-                    </div>
-                    <div className="automation-grid">
-                      {report.automations.map((item, index) => (
-                        <article key={`${index}-${item.title}`} className="automation-item">
-                          <div className="automation-head">
-                            <h3>{item.title}</h3>
-                            <span className={`effort-pill ${item.effort === "this week" ? "is-now" : ""}`}>
-                              {item.effort}
-                            </span>
-                          </div>
-                          <p>{item.how}</p>
-                          {item.example ? <p className="quiet-example">{item.example}</p> : null}
-                          {item.tools.length > 0 ? (
-                            <p className="tool-line">
-                              {item.tools.map((tool) => (
-                                <span key={tool}>{tool}</span>
-                              ))}
-                            </p>
-                          ) : null}
-                        </article>
-                      ))}
-                    </div>
-                  </>
-                ) : null}
-              </section>
-            </Sheet>
-          )}
-          {panel === "plan" && (
-            <Sheet title="Implementation & checks" close={() => show(null)}>
+          {view === "plan" && (
+            <div className="workspace-page">
               <section className="brief-section" id="brief-plan" aria-labelledby="plan-title">
                 <div className="section-head">
                   <h3 className="panel-label" id="plan-title">
@@ -363,10 +333,10 @@ export function ReportCard({
                   ))}
                 </ol>
               )}
-            </Sheet>
+            </div>
           )}
-          {panel === "evidence" && (
-            <Sheet title="Evidence & assumptions" close={() => show(null)}>
+          {view === "evidence" && (
+            <div className="workspace-page">
               {meaning && (
                 <div className="meaning-panel">
                   <span className="panel-label">What this is telling you</span>
@@ -452,7 +422,7 @@ export function ReportCard({
                   ) : null}
                 </section>
               ) : null}
-            </Sheet>
+            </div>
           )}
           <aside className="feedback-panel compact-feedback" aria-labelledby="feedback-title">
             {feedbackSent ? (

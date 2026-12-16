@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { initialRoute, checklist, moveStep, BOOKING, REFERRAL, setupGuide } from "../lib/route-plan.ts";
+import { workflowIdeas, addIdea, initialRoute, checklist, moveStep, BOOKING, REFERRAL, setupGuide } from "../lib/route-plan.ts";
 import { groundReport, parseReportJson } from "../lib/agent-protocol.ts";
 
 test("editing a pilot retains checked identity and leaves the original brief intact", () => {
@@ -32,4 +32,17 @@ test("a later correction changes the rate while preserving the duration", () => 
   const report = parseReportJson(JSON.stringify({ steps: ["Review"] }));
   const source = "Review takes 30 minutes, 10 times a week.\n\nActually 4 times a week.";
   assert.equal(groundReport(report,source).hours.annualManual, 104);
+});
+
+test("ideas skip existing steps and insert once without losing progress", () => {
+  const report = { proposedSteps: ["Check", "Send"], doThis: [{action:"check"}, {action:"Flag"}],
+    opportunities: [{title:" FLAG "}], automations: [] };
+  assert.deepEqual(workflowIdeas(report).map(i=>i.title), ["Flag"]);
+  const steps = initialRoute(report);
+  steps[0].done = true;
+  const next = addIdea(steps, 0, "Flag");
+  assert.equal(checklist(next), "- [x] Check\n- [ ] Flag\n- [ ] Send");
+  assert.equal(steps.length, 2);
+  assert.equal(addIdea(next, 1, "flag"), next);
+  assert.equal(addIdea(next, 10, "Review"), next);
 });

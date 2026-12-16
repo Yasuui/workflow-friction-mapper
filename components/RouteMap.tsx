@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ArrowDown,
   ArrowRight,
@@ -9,6 +9,7 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
+  Lightbulb,
   CircleCheck,
   Copy,
   Download,
@@ -21,25 +22,60 @@ import {
 } from "lucide-react";
 import { stepCaption, type AgentReport } from "@/lib/agent-protocol";
 import { matchingFix, stepGuide } from "@/lib/guidance";
-import { checklist, initialRoute, moveStep, type RouteStep, type setupGuide } from "@/lib/route-plan";
+import {
+  addIdea,
+  type WorkingPlan,
+  type workflowIdeas,
+  checklist,
+  initialRoute,
+  moveStep,
+  type RouteStep,
+  type setupGuide,
+} from "@/lib/route-plan";
 import { downloadBriefMarkdown } from "@/lib/brief-export";
 import { Sheet } from "./Sheet";
 
 type Panel = "list" | "edit" | "add" | "tools" | "save" | null;
 
-export function RouteMap({ report, guide }: { report: AgentReport; guide: ReturnType<typeof setupGuide> }) {
-  const [steps, setSteps] = useState(() => initialRoute(report));
-  const [selected, select] = useState(0);
+export function RouteMap({
+  report,
+  guide,
+  plan,
+  savePlan,
+  ideas,
+  onReturn,
+}: {
+  report: AgentReport;
+  guide: ReturnType<typeof setupGuide>;
+  plan?: WorkingPlan;
+  savePlan: (plan: WorkingPlan) => void;
+  ideas?: ReturnType<typeof workflowIdeas>;
+  onReturn: () => void;
+}) {
+  const { steps, selected, finished } = plan ?? { steps: initialRoute(report), selected: 0, finished: false };
+  const [placement, setPlacement] = useState<number | null>(null);
+  const [inserted, setInserted] = useState<number | null>(null);
   const [panel, setPanel] = useState<Panel>(null);
   const [draft, edit] = useState("");
   const [status, notify] = useState("");
   const [manual, setManual] = useState("");
-  const [finished, finish] = useState(false);
-  const nextId = useRef(steps.length);
+
   const activeButton = useRef<HTMLButtonElement>(null);
+  const strip = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const active = strip.current?.querySelector<HTMLElement>("[aria-current]");
+    const list = active?.closest("ol");
+    if (list && active) {
+      list.scrollLeft +=
+        active.getBoundingClientRect().left -
+        list.getBoundingClientRect().left -
+        (list.clientWidth - active.offsetWidth) / 2;
+    }
+  }, [selected, steps.length]);
   const index = steps.findIndex((step) => step.id === selected);
   const current = steps[index];
-  if (!current) return null;
+  if (!current)
+    return <p className="empty-map">Describe what starts the process and what happens next to map your steps.</p>;
   const completed = steps.filter((step) => step.done).length;
   const next = [...steps.slice(index + 1), ...steps.slice(0, index)].find((step) => !step.done);
   const adding = panel === "add";
@@ -62,16 +98,13 @@ export function RouteMap({ report, guide }: { report: AgentReport; guide: Return
     setManual("");
     setPanel(value);
   }
-  function update(items: RouteStep[], id = selected) {
-    setSteps(items);
-    select(id);
-    finish(false);
+  function update(items: RouteStep[], id = selected, done = false) {
+    savePlan({ steps: items, selected: id, finished: done });
     show(null);
   }
   function complete() {
     const updated = steps.map((step) => (step === current ? { ...step, done: true } : step));
-    update(updated, next?.id);
-    if (!next) finish(true);
+    update(updated, next?.id, !next);
     requestAnimationFrame(() => activeButton.current?.focus({ preventScroll: true }));
   }
   async function copy(text: string) {
@@ -84,10 +117,88 @@ export function RouteMap({ report, guide }: { report: AgentReport; guide: Return
     }
   }
   function insert(text: string, after: boolean) {
-    const item = { id: after ? nextId.current++ : selected, text, done: false };
+    const item = { id: after ? Math.max(...steps.map((step) => step.id)) + 1 : selected, text, done: false };
     const items = steps.slice();
     items.splice(index + Number(after), after ? 0 : 1, item);
     update(items, item.id);
+  }
+  if (ideas) {
+    const after = placement !== null && steps.some((s) => s.id === placement) ? placement : selected;
+    const previous = steps.findIndex((step) => step.id === after);
+    return (
+      <section className="idea-space" aria-label="Workflow ideas">
+        <div className="idea-controls">
+          <label>
+            Insert after
+            <select value={after} onChange={(e) => setPlacement(Number(e.target.value))}>
+              {steps.map((step, i) => (
+                <option key={step.id} value={step.id}>
+                  {i + 1}. {step.text}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button className="control" onClick={onReturn}>
+            Back to workflow <ArrowRight />
+          </button>
+        </div>
+        <div className="idea-grid">
+          {ideas.map((idea) => {
+            const existing = steps.find(
+              (step) => step.text.trim().toLowerCase() === idea.title.trim().toLowerCase(),
+            );
+            return (
+              <article key={idea.title} className="idea">
+                <span className="folio">
+                  <Lightbulb />
+                  {idea.type}
+                </span>
+                <h3>{idea.title}</h3>
+                <p>{idea.detail}</p>
+                {idea.example && <blockquote>{idea.example}</blockquote>}
+                {idea.tools.length > 0 && <small>{idea.tools.join(" · ")}</small>}
+                <button
+                  className="control"
+                  disabled={!existing && steps.length >= 20}
+                  onClick={() => {
+                    if (existing) {
+                      update(steps, existing.id);
+                      onReturn();
+                      return;
+                    }
+                    const updated = addIdea(steps, after, idea.title);
+                    if (updated === steps) return;
+                    const added = updated[previous + 1];
+                    update(updated, added.id);
+                    setPlacement(added.id);
+                    setInserted(added.id);
+                  }}
+                >
+                  {existing ? (
+                    <>
+                      <Check />
+                      View step {steps.indexOf(existing) + 1}
+                    </>
+                  ) : (
+                    <>
+                      <Plus />
+                      Add after step {previous + 1}
+                    </>
+                  )}
+                </button>
+              </article>
+            );
+          })}
+        </div>
+        <div className="idea-status" role="status">
+          {steps.length >= 20
+            ? "Your workflow has reached 20 steps."
+            : inserted !== null && steps.some((s) => s.id === inserted)
+              ? "Step added to your checklist. Choose another idea or return to the workflow."
+              : ""}
+        </div>
+      </section>
+    );
   }
   const list = (
     <ol className="steps">
@@ -124,7 +235,9 @@ export function RouteMap({ report, guide }: { report: AgentReport; guide: Return
           </span>
         </div>
         <progress aria-label="Workflow progress" max={steps.length} value={completed} />
-        <div className="desktop-steps">{list}</div>
+        <div ref={strip} className="desktop-steps">
+          {list}
+        </div>
         <button className="control mobile-steps" onClick={() => show("list")}>
           <ListChecks /> Choose a step <ChevronDown />
         </button>

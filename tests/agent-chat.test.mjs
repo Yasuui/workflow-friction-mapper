@@ -207,7 +207,7 @@ test("chat keeps the brief on a persistent canvas instead of in the thread", asy
   assert.match(chat, /BriefCanvas/);
   assert.match(chat, /studio-panes/);
   assert.match(chat, /intent-card/);
-  assert.match(chat, /canvas-open/);
+  assert.match(chat, /workflow-history/);
   assert.match(chat, /ATTACH_HINT/);
   assert.match(chat, /starter-chips/);
   assert.match(chat, /Try an editable example/);
@@ -218,25 +218,24 @@ test("chat keeps the brief on a persistent canvas instead of in the thread", asy
   assert.doesNotMatch(sticker, /🧭/);
   assert.match(card, /kind-pill/);
   assert.match(card, /What this is telling you/);
-  assert.match(card, /Automation options/);
+  assert.match(card, /More ideas/);
   assert.doesNotMatch(card, /item\.kind\}: \{item\.evidence/);
   const accept = attachments.match(/export const FILE_ACCEPT = "([^"]+)"/)?.[1] ?? "";
   assert.doesNotMatch(accept, /xlsx|docx/);
   assert.match(attachments, /are not read/);
   assert.match(attachments, /ATTACH_HINT/);
-  assert.match(css, /studio-panes\.canvas-open/);
   assert.match(css, /pointer-events:\s*none/);
-  assert.match(css, /:has\(\.canvas-open\) \.app-footer/);
 });
 
-test("brief overlay traps focus, touch targets stay 40px, and readable copy avoids --faint", async () => {
+test("inline workspace keeps the composer available and uses native dialogs for secondary tasks", async () => {
   const chat = await readFile(new URL("../components/WorkflowChat.tsx", import.meta.url), "utf8");
   const canvas = await readFile(new URL("../components/BriefCanvas.tsx", import.meta.url), "utf8");
+  const sheet = await readFile(new URL("../components/Sheet.tsx", import.meta.url), "utf8");
   const css = await readFile(new URL("../app/globals.css", import.meta.url), "utf8");
-  assert.match(chat, /<header className="app-chrome" inert=\{canvasModal\}>/);
-  assert.match(chat, /className="conversation"[^>]*inert=\{canvasModal\}/);
+  assert.doesNotMatch(chat, /canvasModal|setCanvasOpen/);
   assert.match(chat, /Drafting the brief/);
-  assert.match(canvas, /aria-modal=\{modal \|\| undefined\}/);
+  assert.doesNotMatch(canvas, /aria-modal/);
+  assert.match(sheet, /showModal/);
   assert.match(css, /@media \(pointer:coarse\), \(max-width:640px\) \{[^}]*min-height:40px/);
   for (const rule of ["composer-meta", "app-footer", "quiet-example", "evidence-step", "segmented button span"]) {
     const body = css.match(new RegExp(`\\.${rule.replace(" ", "\\s+")} \\{([^}]*)\\}`))?.[1] ?? "";

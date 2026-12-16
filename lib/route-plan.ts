@@ -61,3 +61,27 @@ export function setupGuide(title: string, source = "") {
     action: "Download the checklist as Markdown. Import it into a private page and add names and deadlines there.",
   };
 }
+
+export type WorkingPlan = { steps: RouteStep[]; selected: number; finished: boolean };
+
+export function workflowIdeas(report: AgentReport) {
+  const ideas = [
+    ...report.doThis.map(({ action, why, example }) => ({ title: action, detail: why, example, type: "Change", tools: [] as string[] })),
+    ...report.opportunities.map(({ title, rationale }) => ({ title, detail: rationale, example: "", type: "Opportunity", tools: [] as string[] })),
+    ...report.automations.map(({ title, how, example, tools, effort }) => ({ title, detail: how, example, type: "Automation · " + effort, tools })),
+  ];
+  const seen = new Set(initialRoute(report).map(step => step.text.trim().toLowerCase()));
+  return ideas.filter(({ title }) => {
+    const key = title.trim().toLowerCase();
+    if (!key || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+export function addIdea(steps: RouteStep[], after: number, title: string): RouteStep[] {
+  const index = steps.findIndex((step) => step.id === after);
+  if (index < 0 || steps.length >= 20 || !title.trim() || steps.some((step) => step.text.trim().toLowerCase() === title.trim().toLowerCase())) return steps;
+  const id = Math.max(...steps.map((item) => item.id)) + 1;
+  return [...steps.slice(0,index+1), {id,text:title.trim(),done:false}, ...steps.slice(index+1)];
+}
