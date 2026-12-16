@@ -5,14 +5,17 @@ import { ArrowLeft, ArrowRight, ArrowUpRight, Route } from "lucide-react";
 import { walkthroughSteps } from "@/lib/agent-protocol";
 import { implementationTip } from "@/lib/guidance";
 import { routeTitle, setupGuide } from "@/lib/route-plan";
+import { DocSources } from "./DocSources";
 import type { Revision } from "./BriefCanvas";
 
 export function ChatGuide({
+  docs,
   revision,
   version,
   open,
   busy,
 }: {
+  docs?: unknown;
   revision: Revision;
   version: number;
   open: () => void;
@@ -71,7 +74,8 @@ export function ChatGuide({
           </>
         )}
       </div>
-      {guide && (
+      {Array.isArray(docs) && <DocSources data={docs}/>}
+      {guide && (!Array.isArray(docs) || !docs.length) && (
         <div className="guide-links">
           <a href={guide.url} target="_blank" rel="noreferrer">
             {guide.tool} guide <ArrowUpRight />

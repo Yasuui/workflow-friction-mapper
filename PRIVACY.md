@@ -29,6 +29,10 @@ No names or email addresses are collected. The analytics payload excludes workfl
 
 The public host and, in live mode, the model provider process the chat content required to answer you. PostHog does not receive that content.
 
+## Official documentation
+
+In live mode the server can request up to two public help articles from the approved catalog. Publishers receive ordinary server requests for fixed URLs. The app does not attach the conversation, files, identifiers or model credentials. The requested page can indicate the general topic. Public article text is cached in server memory for up to an hour. Short excerpts are sent with the request to the model. Opening a source link visits the publisher directly in your browser.
+
 ## Responsible use
 
 Do not enter secrets, passwords, or personal identifiers you would not send to a writing assistant. Use synthetic examples when evaluating sensitive workflows.

@@ -1,3 +1,4 @@
+import type { DocStatus } from "./doc-catalog.ts";
 import {
   convertToModelMessages,
   createUIMessageStream,
@@ -38,6 +39,7 @@ export type AgentStreamOptions = {
    * `data-source` part so the browser can check quotes from attachments it cannot parse itself.
    */
   sourceMaterial?: string;
+  docs?: DocStatus[];
   /** Runs once the stream has fully ended, however it ended. */
   onDone?: () => void;
 };
@@ -105,7 +107,10 @@ async function pipeLiveAttempt(
     for await (const chunk of result.toUIMessageStream({ onError: describeError })) {
       if (chunk.type === "error") throw new Error(chunk.errorText);
       if (chunk.type === "start" && started) continue;
-      if (chunk.type === "finish") writeSource(writer, options.sourceMaterial);
+      if (chunk.type === "finish" && wroteText) {
+        writeSource(writer, options.sourceMaterial);
+        if (options.docs) writer.write({ type: "data-docs", data: options.docs });
+      }
       if (!wroteText) {
         pending.push(chunk);
         if (chunk.type !== "text-delta" || !chunk.delta) continue;

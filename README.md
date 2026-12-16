@@ -39,6 +39,14 @@ Without a model key the UI runs in **demo mode** (the rule-based agent, grounded
 
 The tool does not replace process owners, security review, or measured validation.
 
+## Official documentation
+
+Live requests match named products and tasks against the [approved article catalog](lib/doc-catalog.ts). A single generation uses at most two articles and 3,600 excerpt characters total. There is no search subscription or separate model call. The existing provider retry policy and usage limits still apply. Model tokens and hosting bandwidth can cost money outside free allowances.
+
+The server fetches fixed HTTPS destinations without redirects. It limits each response to 2.5 MB and four seconds. Only the public article text is cached, for one hour per warm instance. Failed reads are retried after one minute. The source panel lists retrieval times for successful lookups and flags partial or unavailable documentation. These times do not indicate when the publisher edited a page. Sources inform the response but do not guarantee every generated detail. Rules mode keeps static setup guides.
+
+To extend coverage, add a task, product match, canonical URL, page-title check and article selector in the catalog. Use an official page that renders without JavaScript. Test redirects, blocked articles and unrelated tasks before relying on a new match.
+
 ## Product views
 
 ![Chat walkthrough](docs/screenshots/chat-390.jpg)

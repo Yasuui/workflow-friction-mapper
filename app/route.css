@@ -366,3 +366,14 @@
 .guide-links a .lucide { width:15px; height:15px; }
 .step-body .snippet { min-width:0; overflow-wrap:anywhere; }
 .step-body .snippet>div { flex-wrap:wrap; }
+
+.doc-sources { font-size:14px; min-width:0; }
+.doc-sources summary { display:flex; align-items:center; gap:8px; min-height:44px; color:var(--accent-text); font-weight:550; cursor:pointer; }
+.doc-sources summary::-webkit-details-marker { display:none; }
+.doc-sources summary::after { content:""; width:7px; height:7px; border:solid currentColor; border-width:0 1.5px 1.5px 0; transform:rotate(45deg); margin:-3px 4px 0 auto; flex:none; }
+.doc-sources[open] summary::after { transform:rotate(225deg); margin-top:4px; }
+.doc-sources > div { padding:6px 0 10px; border-top:1px solid var(--line); }
+.doc-sources a { display:flex; gap:6px; align-items:center; min-height:44px; color:var(--ink); }
+.doc-sources a:hover { text-decoration:underline; text-underline-offset:4px; }
+.doc-sources time,.doc-sources small,.doc-sources p,.no-docs { font-size:13px; color:var(--muted); margin:0; }
+.chat-guide .doc-sources { margin-block:-8px; }

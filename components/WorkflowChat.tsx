@@ -2,6 +2,7 @@
 
 import { Sheet } from "./Sheet";
 import { LayoutGrid, ArrowRight, ArrowUp, BookOpen, ClipboardList as BriefIcon, FileSpreadsheet, GraduationCap, Handshake, ListChecks, Mail, MessagesSquare, Paperclip as ClipIcon, Plus as PlusIcon, UserPlus } from "lucide-react";
+import { DocSources } from "./DocSources";
 import { ChatGuide } from "./ChatGuide";
 import { writingTip } from "@/lib/guidance";
 import { Lookout } from "@/components/Lookout";
@@ -503,6 +504,7 @@ export function WorkflowChat() {
                 const files = fileNames(message);
                 const turnMood: StickerMood = streamingThis ? "streaming" : (parsed.report ? "done" : "idle");
                 const report = snapshots[message.id]?.report;
+                const docs = message.parts.find(part => part.type === "data-docs");
                 return (
                   <article key={message.id} className={`turn ${message.role}`}>
                     {message.role === "assistant" ? (
@@ -532,7 +534,8 @@ export function WorkflowChat() {
                           <span className="thinking-dots" aria-hidden="true"><i /><i /><i /></span>
                         </div>
                       ) : null}
-                      {report && !streamingThis && <ChatGuide revision={snapshots[message.id]}
+                      {docs?.type === "data-docs" && !streamingThis && !report && <DocSources data={docs.data}/>}
+                      {report && !streamingThis && <ChatGuide docs={docs?.type === "data-docs" ? docs.data : undefined} revision={snapshots[message.id]}
                         version={versions.indexOf(message.id)+1} busy={busy} open={()=>openBrief(message.id)}/>}
                     </div>
                   </article>

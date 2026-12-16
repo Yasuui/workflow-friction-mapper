@@ -1,3 +1,4 @@
+import { matchArticles } from "./doc-catalog.ts";
 import type { AgentReport } from "./agent-protocol.ts";
 
 export type RouteStep = { id: number; text: string; done: boolean };
@@ -24,6 +25,8 @@ export const BOOKING = "https://cal.com/yonis-diriye?utm_source=mapper&utm_mediu
 export const REFERRAL = "https://cal.com/yonis-diriye?utm_source=mapper&utm_medium=referral";
 
 export function routeTitle(text: string) {
+  const [article] = matchArticles(text);
+  if (article && !["excel","sheets","anki","tasks","notion","gmail","trello","trello-template","forms","repeat","alert"].includes(article.id)) return article.tool + " · " + article.topic;
   if (/\btrello\b/i.test(text) && /template|checklist/i.test(text)) return "Trello checklist";
   if (/\bgoogle forms?\b/i.test(text) && /\b(sheets?|spreadsheet|responses?)\b/i.test(text)) return "Form responses";
   if (/\bgmail\b/i.test(text) && /filter|label|sort|organize/i.test(text)) return "Gmail filters";
@@ -42,6 +45,12 @@ export function routeTitle(text: string) {
 type Guide = { tool: string; url: string; action: string; check?: string; related?: { label: string; url: string } };
 
 export function setupGuide(title: string, source = ""): Guide | null {
+  const [article, second] = matchArticles(source);
+  if (article && title.startsWith(article.tool+" · ") && !["excel","sheets","anki","tasks","notion"].includes(article.id)) return {
+    tool: article.tool, url: article.url,
+    action: "Check the official instructions for " + article.topic.toLowerCase() + " against your account and permissions before making changes.",
+    related: second ? {label:second.topic, url:second.url} : undefined,
+  };
   if (title === "Trello checklist") return {
     tool: "Trello", url: "https://support.atlassian.com/trello/docs/adding-checklists-to-cards/",
     action: "Add a checklist to a card. In the card’s ⋯ menu select Make template. Use Create from template at the bottom of a list for each new copy.",
@@ -64,23 +73,23 @@ export function setupGuide(title: string, source = ""): Guide | null {
     check: "Check the next two occurrences against your intended dates. Open one and verify the notification timing.",
     related: {label: "Set notifications", url: "https://support.google.com/calendar/answer/37242?hl=en"},
   };
-  if (title === "Meeting follow-up") return {
+  if (title === "Meeting follow-up" || article?.id === "tasks") return {
     tool: "Google Calendar", url: "https://support.google.com/calendar/answer/9901136?hl=en",
     action: "Create a task for your next action. Give it a due date and add the meeting decision in the description.",
   };
-  if (title === "Data review" && /\bexcel\b/i.test(source)) return {
+  if (article?.id === "excel" || (title === "Data review" && /\bexcel\b/i.test(source))) return {
     tool: "Excel", url: "https://support.microsoft.com/en-us/excel/get-started/create-a-drop-down-list",
     action: "Add a Status dropdown with New, Review and Ready. Filter for Review before handing over the sheet.",
   };
-  if (title === "Study routine") return {
+  if (article?.id === "anki" || title === "Study routine") return {
     tool: "Anki", url: "https://docs.ankiweb.net/manual/getting-started",
     action: "Make one card for each missed question. Put the question on the front and the answer on the back.",
   };
-  if (title === "Data review" || title === "Case review") return {
+  if (article?.id === "sheets" || title === "Data review" || title === "Case review") return {
     tool: "Google Sheets", url: "https://support.google.com/docs/answer/186103?hl=en",
     action: "Try a Status dropdown with three choices — New, Needs review and Ready. Filter for the middle group first.",
   };
-  if (title === "Newsletter production" || title === "Onboarding" || title === "Client kickoff") return {
+  if (article?.id === "notion" || title === "Newsletter production" || title === "Onboarding" || title === "Client kickoff") return {
     tool: "Notion", url: "https://www.notion.com/help/database-templates",
     action: "Save the checklist in a database template. Create one entry per run and assign an owner.",
   };

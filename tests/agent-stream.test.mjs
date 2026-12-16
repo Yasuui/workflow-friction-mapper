@@ -175,3 +175,11 @@ test("Gemini trial streams through Google's compatibility endpoint with no secon
   assert.deepEqual(requests, [["https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", "gemini-3.1-flash-lite"]]);
   assert.equal(textOf(reply), "Check the owner.");
 });
+
+test("only successful live responses report source status, never rule fallbacks", async () => {
+  const docs=[{id:"gmail",checkedAt:1234}];
+  for (const [model,success] of [[textModel("Try a filter."),true],[throwingModel(),false]]) {
+    const message=await finalMessage(streamAgentReply({attempts:[{model,label:"test"}],system:"s",messages:[user],docs,demoReply}));
+    assert.deepEqual(message.parts.find(part=>part.type==="data-docs")?.data,success?docs:undefined);
+  }
+});
