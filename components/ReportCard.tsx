@@ -120,7 +120,7 @@ export function ReportCard({
   const countKind = (kind: EvidenceKind) =>
     [...report.friction, ...report.bottlenecks].filter((item) => item.kind === kind).length;
 
-  const headline = routeTitle(report.steps.join(" ") || subtitle);
+  const headline = routeTitle(source || report.steps.join(" ") || subtitle);
   const guide = setupGuide(headline, source);
   const concern = report.bottlenecks[0] ?? report.friction[0];
 
@@ -203,13 +203,13 @@ export function ReportCard({
               <h2>{headline}</h2>
               <p>
                 {usedExample ? "Example" : "Based on your input"} ·{" "}
-                {report.intent === "create" ? "Suggested plan" : "Current process"}
+                {report.intent === "create" || report.proposedSteps.join("\n") !== report.steps.join("\n") && report.proposedSteps.length > 0 ? "Suggested plan" : "Current process"}
                 {report.hours.annualManual != null && (
                   <> · {formatHours(report.hours.annualManual)} manual hrs/year</>
                 )}
               </p>
             </div>
-            {(abstained || report.intent !== "create") && (
+            {(abstained || report.intent !== "create" || report.firstMove) && (
               <div className="prescription">
                 <span className="folio">
                   {abstained ? "More detail needed" : concern ? "Possible bottleneck" : "Recommended move"}

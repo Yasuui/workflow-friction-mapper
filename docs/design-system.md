@@ -20,3 +20,7 @@ Use self-hosted Newsreader for screen and panel titles. DM Sans handles all work
 - Use native modal dialogs with a close button, Escape and focus return. Escape dismisses the innermost panel first. See the [WAI dialog pattern](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/).
 - Follow [Carbon motion guidance](https://carbondesignsystem.com/elements/motion/overview/). Highlight controls in 160ms. Switch active steps in 220ms. Center short tasks in a dialog on desktop and anchor them to the bottom on phones. Closing immediately removes it, even mid-animation. Disable transitions and entrance effects for reduced motion.
 - Verify desktop, tablet and phone widths. Test drafting, editing, source and booking links, copy failure, step completion, restart and Escape. Verify exports clearly distinguish the original report from the edited checklist.
+
+## Workflow map
+
+The Mapper M connects three waypoints. Each process step pairs a symbol with a sequence number and action label. On small screens swipe the connected strip or use keyboard navigation. Compare shows the original steps beside the working checklist when they differ. Applying a suggestion changes only that version’s checklist. Chat history and original report exports remain unchanged.

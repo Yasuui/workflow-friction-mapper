@@ -319,3 +319,43 @@
   .chat-page .guide-actions .control { font-size:13px; padding-inline:10px; }
   .chat-page .turn.user .turn-body { min-width:0; }
 }
+
+/* A connected map with an action symbol for each step. */
+.app-shell .mark { width:36px; height:36px; padding:5px; border-radius:11px; background:linear-gradient(145deg,#ffdbac,#ff9f65); color:#162226; box-shadow:inset 0 1px #fff8,0 3px 12px #0004; }
+.app-shell .wordmark strong { font-weight:750; font-size:20px; letter-spacing:-.05em; }
+.app-shell .lucide { stroke-width:1.9; }
+.route-nav { background:radial-gradient(#91b9b71c .8px,transparent .9px) 0 0/15px 15px,#101b1f; grid-template-columns:minmax(0,1fr) auto; }
+.map-actions { grid-area:1/2; display:flex; align-items:center; gap:6px; }
+.desktop-steps .steps { gap:26px; }
+.desktop-steps .steps li { flex-basis:174px; }
+.steps li { --tone:#ffc48d; }
+.steps li[data-kind=fetch],.steps li[data-kind=route] { --tone:#96cfff; }
+.steps li[data-kind=notify],.steps li[data-kind=review] { --tone:#c7afff; }
+.steps li[data-kind=write],.steps li[data-done=true] { --tone:#92dfbc; }
+.steps .number { border-radius:10px; width:32px; height:32px; color:var(--tone); background:color-mix(in srgb,var(--tone) 12%,#152328); border-color:color-mix(in srgb,var(--tone) 26%,transparent); }
+.steps button,.desktop-steps .steps button { grid-template-columns:32px minmax(0,1fr); gap:8px; background:#19272b; color:var(--ink-2); padding:14px; box-shadow:inset 0 1px #ffffff0c,0 5px 14px #0002; }
+.steps button:hover { background:#213337; }
+.desktop-steps .steps button[aria-current],.steps button[aria-current] { border-color:var(--accent); background:linear-gradient(130deg,#382d26,#222a29); color:var(--ink); }
+.desktop-steps .steps button .node-label,.node-label { font-size:12px; font-weight:600; color:var(--tone); }
+.node-text { grid-column:1/-1; font-size:14px; line-height:1.35; align-self:start; }
+.desktop-steps .node-text { display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
+.connector { position:absolute; right:-22px; top:calc(50% - 10px); color:var(--faint); }
+.sheet .connector,.sheet .steps li::before { display:none; }
+.comparison { display:flex; gap:18px; flex-wrap:wrap; }
+.comparison section { flex:1 1 190px; }
+.comparison ol { list-style:decimal; padding-left:22px; color:var(--muted); }
+.comparison li { margin-top:12px; }
+.comparison button { color:var(--complete); text-align:left; min-height:44px; text-decoration:underline; text-underline-offset:4px; }
+.compare-fix { background:var(--well); padding:18px; border-radius:16px; display:grid; gap:10px; }
+@media (max-width:850px) {
+  .route-nav { grid-template-columns:minmax(0,1fr); gap:6px; }
+  .map-actions { grid-area:auto; justify-content:space-between; gap:0; }
+  .map-actions .control { font-size:13px; padding-inline:6px; gap:5px; }
+  .desktop-steps { display:block; }
+  .desktop-steps .steps li { flex-basis:155px; }
+  .desktop-steps .steps button { padding:10px; gap:6px; }
+  .desktop-steps .node-text { -webkit-line-clamp:2; font-size:13px; }
+  .desktop-steps .steps { gap:20px; }
+  .connector { right:-19px; }
+  .map-actions .mobile-steps { display:none; }
+}

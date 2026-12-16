@@ -3,6 +3,14 @@
 import { useEffect, useRef, useState } from "react";
 import {
   ArrowDown,
+  ArrowLeftRight,
+  FileInput,
+  ListFilter,
+  Network,
+  Send,
+  FilePenLine,
+  ScanEye,
+  MousePointer2,
   ArrowRight,
   ArrowUp,
   ArrowUpRight,
@@ -33,9 +41,28 @@ import {
   type setupGuide,
 } from "@/lib/route-plan";
 import { downloadBriefMarkdown } from "@/lib/brief-export";
+import { classifyStep } from "@/lib/n8n-export";
 import { Sheet } from "./Sheet";
 
-type Panel = "list" | "edit" | "add" | "tools" | "save" | null;
+const stepIcons = {
+  fetch: FileInput,
+  validate: ListFilter,
+  route: Network,
+  notify: Send,
+  write: FilePenLine,
+  review: ScanEye,
+  manual: MousePointer2,
+};
+const stepLabels = {
+  fetch: "Collect",
+  validate: "Check",
+  route: "Assign",
+  notify: "Send",
+  write: "Record",
+  review: "Review",
+  manual: "Action",
+};
+type Panel = "compare" | "list" | "edit" | "add" | "tools" | "save" | null;
 
 export function RouteMap({
   report,
@@ -200,21 +227,31 @@ export function RouteMap({
       </section>
     );
   }
+  const baseline = report.steps.filter(Boolean);
+  const canCompare = baseline.length > 0 && (report.intent !== "create" || changed);
+  const same = baseline.length === steps.length && steps.every((s, i) => s.text === baseline[i]);
   const list = (
     <ol className="steps">
-      {steps.map((step, i) => (
-        <li key={step.id} data-done={step.done}>
-          <button
-            type="button"
-            aria-current={step.id === selected ? "step" : undefined}
-            onClick={() => update(steps, step.id)}
-          >
-            <span className="number">{step.done ? <Check aria-label="Completed" /> : i + 1}</span>
-            <span>{step.text}</span>
-            {step.id === selected && <ChevronRight />}
-          </button>
-        </li>
-      ))}
+      {steps.map((step, i) => {
+        const kind = classifyStep(step.text);
+        const Icon = stepIcons[kind];
+        return (
+          <li key={step.id} data-done={step.done} data-kind={kind}>
+            <button
+              type="button"
+              aria-current={step.id === selected ? "step" : undefined}
+              onClick={() => update(steps, step.id)}
+            >
+              <span className="number">{step.done ? <Check aria-label="Completed" /> : <Icon />}</span>
+              <span className="node-label">
+                {String(i + 1).padStart(2, "0")} · {step.done ? "Done" : stepLabels[kind]}
+              </span>
+              <span className="node-text">{step.text}</span>
+            </button>
+            {i < steps.length - 1 && <ChevronRight className="connector" aria-hidden="true" />}
+          </li>
+        );
+      })}
     </ol>
   );
   const copyState = (
@@ -238,20 +275,28 @@ export function RouteMap({
         <div ref={strip} className="desktop-steps">
           {list}
         </div>
-        <button className="control mobile-steps" onClick={() => show("list")}>
-          <ListChecks /> Choose a step <ChevronDown />
-        </button>
-        <button
-          disabled={steps.length >= 20}
-          className="control quiet"
-          onClick={() => {
-            edit("");
-            show("add");
-          }}
-        >
-          <Plus />
-          Add step
-        </button>
+        <div className="map-actions">
+          {canCompare && (
+            <button className="control quiet" onClick={() => show("compare")}>
+              <ArrowLeftRight />
+              Compare
+            </button>
+          )}
+          <button className="control mobile-steps" onClick={() => show("list")}>
+            <ListChecks /> Choose a step <ChevronDown />
+          </button>
+          <button
+            disabled={steps.length >= 20}
+            className="control quiet"
+            onClick={() => {
+              edit("");
+              show("add");
+            }}
+          >
+            <Plus />
+            Add step
+          </button>
+        </div>
       </div>
       <div className="focus-panel">
         {finished ? (
@@ -381,6 +426,7 @@ export function RouteMap({
         <Sheet
           title={
             {
+              compare: "What changes?",
               list: "Choose a step",
               edit: "Edit step",
               add: "Add a step",
@@ -390,6 +436,48 @@ export function RouteMap({
           }
           close={() => show(null)}
         >
+          {panel === "compare" && (
+            <>
+              <p>
+                {same
+                  ? "Your checklist still follows the original process. Try one suggested change before your next run."
+                  : "Compare the original steps with your working checklist. Select a step to review it."}
+              </p>
+              <div className="comparison">
+                <section>
+                  <h3>Original · {baseline.length}</h3>
+                  <ol>
+                    {baseline.map((text, i) => (
+                      <li key={i}>{text}</li>
+                    ))}
+                  </ol>
+                </section>
+                {!same && (
+                  <section>
+                    <h3>Working plan · {steps.length}</h3>
+                    <ol>
+                      {steps.map((step) => (
+                        <li key={step.id}>
+                          <button onClick={() => update(steps, step.id)}>{step.text}</button>
+                        </li>
+                      ))}
+                    </ol>
+                  </section>
+                )}
+              </div>
+              {suggestion && steps.length < 20 && (
+                <section className="compare-fix">
+                  <span className="folio">Try after step {index + 1}</span>
+                  <h3>{suggestion}</h3>
+                  <p>{report.doThis.find((item) => item.action === suggestion)?.why}</p>
+                  <button className="control primary" onClick={() => insert(suggestion, true)}>
+                    <Plus />
+                    Add to checklist
+                  </button>
+                </section>
+              )}
+            </>
+          )}
           {panel === "list" && list}
           {(panel === "add" || panel === "edit") && (
             <form
