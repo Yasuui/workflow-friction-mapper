@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { ArrowLeft, ArrowRight, ArrowUpRight, Route } from "lucide-react";
+import { walkthroughSteps } from "@/lib/agent-protocol";
 import { stepGuide } from "@/lib/guidance";
 import { routeTitle, setupGuide } from "@/lib/route-plan";
 import type { Revision } from "./BriefCanvas";
@@ -22,12 +23,10 @@ export function ChatGuide({
   if (report.missing.includes("manual-step")) return null;
   const title = routeTitle(source);
   const guide = setupGuide(title, source);
-  const actions =
-    report.intent !== "create" && report.doThis.length
-      ? report.doThis.map((item) => ({ text: item.action, tip: item.example || item.why }))
-      : report.proposedSteps.map((text) => ({ text, tip: stepGuide(text).tip }));
-  if (!actions.length && report.firstMove)
-    actions.push({ text: report.firstMove, tip: stepGuide(report.firstMove).tip });
+  const actions = walkthroughSteps(report).map((text) => {
+    const item = report.doThis.find((idea) => idea.action === text);
+    return { text, tip: item && report.intent !== "create" ? item.example || item.why : stepGuide(text).tip };
+  });
   if (!actions.length) return null;
   const last = page > actions.length;
   const current = actions[Math.max(0, page - 1)];

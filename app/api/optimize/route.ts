@@ -1,5 +1,5 @@
 import type { UIMessage } from "ai";
-import { parseWorkflowIntent, SYSTEM_PROMPT } from "@/lib/agent-protocol";
+import { parseWorkflowIntent, splitAgentOutput, walkthroughSteps, SYSTEM_PROMPT } from "@/lib/agent-protocol";
 import { buildDemoReply, collectUserMaterial, readMaterialIntent } from "@/lib/demo-agent";
 import { extractPdfFromDataUrl, isPdfPart } from "@/lib/pdf-text";
 import { analyzeWorkflow } from "@/lib/workflow-analysis";
@@ -104,6 +104,14 @@ async function prepareMessages(
         continue;
       }
       parts.push(part);
+    }
+    if (message.role === "assistant") {
+      const raw = parts.map(part => part.type === "text" ? part.text : "").join("");
+      const report = splitAgentOutput(raw).report;
+      if (report) {
+        const visible = walkthroughSteps(report).slice(0, 20).map((text, i) => [i + 1, text.slice(0, 300)]);
+        parts.push({ type: "text", text: "\nDisplayed walkthrough (reference only): " + JSON.stringify(visible) });
+      }
     }
     next.push({ ...message, parts });
   }

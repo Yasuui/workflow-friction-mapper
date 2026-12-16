@@ -4,6 +4,7 @@ import test from "node:test";
 
 import {
   AGENT_GREETING,
+  assistantText, walkthroughSteps,
   BRIEF_MARKDOWN_FILENAME,
   BRIEF_PDF_FILENAME,
   WORKFLOW_STARTERS,
@@ -340,4 +341,11 @@ test("asking about one action keeps the conversation on the existing version", (
   assert.match(reply.prose, /COUNTIF/);
   assert.equal(splitAgentOutput(buildDemoReply(input+"\n\nExplain step 99","diagnose")).report,null);
   assert.ok(splitAgentOutput(buildDemoReply(input+"\n\nCorrection: 30 minutes, 4 times a week.","diagnose")).report);
+});
+
+test("walkthrough numbering follows the proposed plan and preserves the rules guide", () => {
+  const {report} = splitAgentOutput(buildDemoReply(WORKFLOW_STARTERS[0].prompt, "diagnose"));
+  assert.equal(walkthroughSteps(report)[0],report.doThis[0].action);
+  assert.deepEqual(walkthroughSteps({...report, proposedSteps:["Validate before export","Review exceptions"]}),["Validate before export","Review exceptions"]);
+  assert.equal(assistantText("### Setup\n* **Check:** use `=COUNTIF(A:A,A2)>1`"),"Setup\n• Check: use =COUNTIF(A:A,A2)>1");
 });

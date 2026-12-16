@@ -14,6 +14,7 @@ import { StickerAgent, type StickerMood } from "@/components/StickerAgent";
 import { BriefCanvas, type Revision } from "@/components/BriefCanvas";
 import {
   AGENT_GREETING,
+  assistantText,
   IDEA_STARTERS,
   PRODUCT_LINE,
   PRODUCT_NAME,
@@ -496,6 +497,7 @@ export function WorkflowChat() {
               {thread.map((message, index) => {
                 const raw = textOf(message);
                 const parsed = message.role === "assistant" ? splitAgentOutput(raw) : { prose: raw, report: null, streamingFence: false };
+                const prose = message.role === "assistant" ? assistantText(parsed.prose) : parsed.prose;
                 const isLast = index === thread.length - 1;
                 const streamingThis = isLast && message.role === "assistant" && status === "streaming";
                 const files = fileNames(message);
@@ -507,10 +509,10 @@ export function WorkflowChat() {
                       <StickerAgent mood={turnMood} size="sm" />
                     ) : null}
                     <div className="turn-body">
-                      {parsed.prose || files.length ? (
+                      {prose || files.length ? (
                         <div className={`bubble ${message.role}`}>
-                          {parsed.prose ? (
-                            streamingThis ? <StreamProse text={parsed.prose} caret /> : <p>{parsed.prose}</p>
+                          {prose ? (
+                            streamingThis ? <StreamProse text={prose} caret /> : <p>{prose}</p>
                           ) : null}
                           {files.length > 0 ? (
                             <ul className="message-files">
