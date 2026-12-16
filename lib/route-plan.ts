@@ -44,23 +44,23 @@ type Guide = { tool: string; url: string; action: string; check?: string; relate
 export function setupGuide(title: string, source = ""): Guide | null {
   if (title === "Trello checklist") return {
     tool: "Trello", url: "https://support.atlassian.com/trello/docs/adding-checklists-to-cards/",
-    action: "Open a card and add a checklist. Enter one item per task so the team can track completion.",
+    action: "Add a checklist to a card. In the card’s ⋯ menu select Make template. Use Create from template at the bottom of a list for each new copy.",
     check: "Create a test card from the template. Check off a task on the copy and confirm the original template stays unchanged.",
     related: {label: "Create a template card", url: "https://support.atlassian.com/trello/docs/creating-template-cards/"},
   };
   if (title === "Gmail filters") return {
     tool: "Gmail", url: "https://support.google.com/mail/answer/6579?hl=en",
-    action: "On a computer, open Gmail’s search options. Test the criteria with Search before you create the filter.",
+    action: "On a computer, test the search first. Open search options and choose Create filter. To label and keep mail in the inbox, select Apply the label and leave Skip the Inbox off. Applying to old conversations is optional.",
     check: "Compare one matching message with one near miss. Check the label and whether each message stayed in the intended folder.",
   };
   if (title === "Form responses") return {
     tool: "Google Forms", url: "https://support.google.com/docs/answer/2917686?hl=en",
-    action: "Open the form’s Responses tab. Choose the response destination and select a new or existing spreadsheet.",
+    action: "In the form, open Responses → More → Select destination for responses. Choose a new or existing spreadsheet. Leave response limits and access settings unchanged unless needed.",
     check: "Submit one fictional response. Verify that a single new row appears in the linked sheet and that the answers match.",
   };
   if (title === "Recurring event") return {
     tool: "Google Calendar", url: "https://support.google.com/calendar/answer/37115?hl=en",
-    action: "Create an event on the first intended date. Open Does not repeat and choose a schedule or Custom.",
+    action: "Create an event on the first intended date. Open Does not repeat and choose a schedule or Custom. Set notifications on the event before saving.",
     check: "Check the next two occurrences against your intended dates. Open one and verify the notification timing.",
     related: {label: "Set notifications", url: "https://support.google.com/calendar/answer/37242?hl=en"},
   };
@@ -109,4 +109,18 @@ export function addIdea(steps: RouteStep[], after: number, title: string): Route
   if (index < 0 || steps.length >= 20 || !title.trim() || steps.some((step) => step.text.trim().toLowerCase() === title.trim().toLowerCase())) return steps;
   const id = Math.max(...steps.map((item) => item.id)) + 1;
   return [...steps.slice(0,index+1), {id,text:title.trim(),done:false}, ...steps.slice(index+1)];
+}
+
+// Only fixed, reviewed descriptions can enter the system message. The source text
+// selects a topic but is never interpolated into these instructions.
+export function setupContext(source: string) {
+  const title = routeTitle(source);
+  const guide = setupGuide(title, source);
+  if (!guide?.check) return "";
+  return [
+    "Use these product instructions for relevant steps. Do not add unrelated settings or restrictions.",
+    guide.action,
+    guide.check,
+    "Do not require changes to existing records, permissions, or historical messages unless requested. Never invent operational times or thresholds.",
+  ].join(" ");
 }

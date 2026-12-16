@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, ArrowUpRight, Route } from "lucide-react";
 import { walkthroughSteps } from "@/lib/agent-protocol";
 import { implementationTip } from "@/lib/guidance";
@@ -19,6 +19,17 @@ export function ChatGuide({
   busy: boolean;
 }) {
   const [page, setPage] = useState(0);
+  const card = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    if (!page || !card.current) return;
+    const thread = card.current.closest(".thread");
+    if (!thread) return;
+    const box = card.current.getBoundingClientRect();
+    const viewport = thread.getBoundingClientRect();
+    if (box.bottom > viewport.bottom || box.top < viewport.top) {
+      thread.scrollTop += box.top - viewport.top - 12;
+    }
+  }, [page]);
   const { report, source } = revision;
   if (report.missing.includes("manual-step")) return null;
   const title = routeTitle(source);
@@ -28,7 +39,7 @@ export function ChatGuide({
   const last = page > actions.length;
   const current = actions[Math.max(0, page - 1)];
   return (
-    <section className="chat-guide" aria-label={title}>
+    <section ref={card} className="chat-guide" aria-label={title}>
       <div className="guide-label">
         <Route />
         {title} · v{version}

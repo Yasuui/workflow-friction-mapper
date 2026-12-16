@@ -6,6 +6,7 @@ import { analyzeWorkflow } from "@/lib/workflow-analysis";
 import { extractFacts } from "@/lib/workflow-intake";
 import { readOptimizeRequest } from "@/lib/optimize-request";
 import { streamAgentReply } from "@/lib/agent-stream";
+import { setupContext } from "@/lib/route-plan";
 import { liveConfig } from "@/lib/model-provider";
 import { LIVE_LIMIT_NOTICE, LIVE_TIMEOUT_MS, admitLive, boundedHistory, clientKey } from "@/lib/live-guard";
 
@@ -62,7 +63,7 @@ export async function POST(req: Request) {
 
   return streamAgentReply({
     attempts: config.attempts(),
-    system: `${SYSTEM_PROMPT}${intentNote}${localNote}`,
+    system: `${SYSTEM_PROMPT}${intentNote}${localNote} ${setupContext(material)}`,
     // Recent turns, plus a bounded copy of the original material whenever older turns are trimmed.
     messages: await prepareMessages(boundedHistory(messages, material), extractPdf),
     demoReply,
