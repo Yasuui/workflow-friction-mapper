@@ -8,8 +8,8 @@ const previewRoot = new URL("../app/_sites-preview/", import.meta.url);
 test("pre-renders the workflow agent product shell", async () => {
   const html = await readFile(new URL("../.next/server/app/index.html", import.meta.url), "utf8");
   assert.match(html, /<title>Workflow Friction Mapper/);
-  assert.match(html, /What’s your workflow/);
-  assert.match(html, /Try an editable example/);
+  assert.match(html, /What would you like to make easier/);
+  assert.match(html, /Browse templates/);
   assert.match(html, /Workflow optimizer/);
   assert.match(html, /Connect on LinkedIn/);
   assert.match(html, /View the source/);

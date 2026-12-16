@@ -1,4 +1,5 @@
 import type { UIMessage } from "ai";
+import { stepGuide } from "./guidance.ts";
 import { extractSteps } from "./workflow-analysis.ts";
 import { extractFacts } from "./workflow-intake.ts";
 import { STEP_KIND_LABEL, classifyStep } from "./n8n-export.ts";
@@ -85,6 +86,19 @@ export function buildDemoReply(material: string, intentHint?: WorkflowIntent | n
   if (intent !== "create" && !hasSupportedSignal(affirmed)) {
     return noSupportedImprovement(text, affirmed, intent);
   }
+  // A simple request for help should not create another checklist version.
+  const turns = text.split("\n\n");
+  const help = turns.at(-1)?.trim().match(/^(?:how (?:do i|can i) (?:start|do (?:that|this)|implement (?:this|it))|(?:explain|help (?:me )?with) step (\d+)|(?:give me |show me )?an example)[?!.]*$/i);
+  if (turns.length > 1 && help) {
+    const earlier = turns.slice(0, -1).join("\n\n");
+    const input = intent === "create" ? earlier : affirmedText(earlier);
+    const items = intent === "create"
+      ? buildProposedSteps(input, extractSteps(input), intent).map(action => ({ action, example: stepGuide(action).tip }))
+      : detectDoThis(input, detectAutomations(input));
+    const item = items[Number(help[1] ?? 1) - 1];
+    if (item) return `${item.action}. ${item.example || stepGuide(item.action).tip}`;
+    return "Which action do you want to work on? Paste its wording here.";
+  }
   const steps = extractSteps(affirmed || text);
   const usableSteps = steps.length ? steps : [text.split(/[.?\n]/)[0]?.trim() || "The current process you described"];
   const facts = extractFacts(text);
@@ -157,27 +171,13 @@ export function buildDemoReply(material: string, intentHint?: WorkflowIntent | n
     },
   };
 
-  const follow = bottlenecks[0] && bottlenecks[0].issue !== friction[0]?.issue
-    ? bottlenecks[0].issue
-    : friction[1]?.issue;
-  let spoken = spokenFor(intent, friction[0], follow);
-  if (question) spoken = `${spoken}\n\n${question}`;
+  const spoken = intent === "create"
+    ? "Try this on one example first. You can change the plan as you go."
+    : friction[0]
+      ? `One possible friction point is that ${lowerFirst(friction[0].issue).replace(/[.]$/, "")}. Try this change on a single example first.`
+      : "Here’s a small change you can try on your next run.";
 
   return `${spoken}\n\n\`\`\`workflow-report\n${JSON.stringify(report, null, 2)}\n\`\`\``;
-}
-
-function spokenFor(intent: WorkflowIntent, first: EvidenceItem | undefined, follow: string | undefined): string {
-  if (intent === "create") {
-    return "Try the checklist in your brief once. Add any constraints here to refine the plan.";
-  }
-  if (intent === "diagnose") {
-    return first
-      ? `A possible break is ${lowerFirst(first.issue)}. The brief has this-week moves and a couple of automation options to check.`
-      : "I’ve mapped what’s going wrong from what you shared. The brief is ready.";
-  }
-  return first
-    ? `Possible friction: ${lowerFirst(first.issue)}${follow ? `; ${lowerFirst(follow)}` : ""}. I’ve mapped it in the brief; check these assumptions with the process owner.`
-    : "I’ve mapped the current steps and a first move from what you shared. The brief is ready.";
 }
 
 function buildMeaning(

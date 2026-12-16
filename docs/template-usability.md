@@ -1,4 +1,10 @@
-# Template usability check
+# Conversation-first usability check
+
+Local Chromium at 1440, 834 and 390 px passed the following journey. Choose Browse templates → Data review. Walk through the suggestions, open the workflow, complete a step and return to chat. Ask “Explain step 1” and confirm the reply leaves the version unchanged. Send a correction of 30 minutes four times a week and check the new estimate of 104 hours per year. Reopen the earlier workflow to verify progress, press Escape and start a new study plan from free text.
+
+## Earlier canvas-first baseline
+
+The following timings and controls apply only to the previous design.
 
 Local production build, December 15, 2026. Chromium ran each of the seven templates once per viewport, starting from an empty workflow. The chooser takes two clicks from home. Timing starts just before the automated template click and stops when the route is visible. It includes browser automation, scrolling and rendering. It excludes page load, reading, template selection time and model inference.
 

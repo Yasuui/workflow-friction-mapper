@@ -215,7 +215,7 @@
 }
 
 /* A shared, in-place workspace. Only the report body scrolls during review. */
-.workspace-nav,.workspace-nav nav,.workspace-nav nav button,.idea-controls,.followup-meta,.past-revision { display:flex; align-items:center; gap:8px; }
+.workspace-nav,.workspace-nav nav,.workspace-nav nav button,.idea-controls { display:flex; align-items:center; gap:8px; }
 .workspace-nav { justify-content:space-between; padding-bottom:8px; border-bottom:1px solid var(--line); }
 .workspace-nav nav { min-width:0; gap:3px; }
 .workspace-nav nav button { height:44px; padding:0 14px; font-size:14px; color:var(--muted); font-weight:550; border-radius:12px; }
@@ -255,15 +255,6 @@
 .idea blockquote { width:100%; padding:12px; color:var(--ink-2); background:var(--well); font-size:14px; border-radius:10px; }
 .idea .control { margin-top:auto; }
 .idea-status:not(:empty) { margin-top:14px; }
-.has-canvas .thread { flex:0 0 min(42dvh,400px); background:var(--well); border-top:1px solid var(--line-strong); padding:16px 4vw; }
-.has-canvas .thread-inner,.has-canvas .composer-inner,.followup-meta,.past-revision { width:min(900px,100%); margin-inline:auto; }
-.has-canvas .thread-inner { gap:14px; }
-.has-canvas .composer-dock,.past-revision { background:var(--bg); border-top:1px solid var(--line); padding:10px 4vw max(14px,env(safe-area-inset-bottom)); }
-.followup-meta,.past-revision { justify-content:space-between; color:var(--muted); font-size:13px; }
-.followup-meta { margin-bottom:7px; }
-.has-canvas .chat-composer { background:linear-gradient(120deg,#243338,#19272c); border:1px solid var(--line-strong); border-radius:16px; }
-.has-canvas .chat-composer textarea { max-height:14dvh; }
-.has-canvas .send-button { margin-bottom:2px; }
 @media(max-width:850px) {
   .route-nav { grid-template-columns:1fr auto; padding:12px 16px; }
   .route-heading { grid-column:1/-1; justify-content:space-between; }
@@ -284,18 +275,8 @@
   .workspace-nav > button span { display:none; }
   .idea-controls label { width:100%; }
   .idea-grid { margin-top:10px; }
-  .past-revision { flex-direction:column; }
-  .followup-meta { font-size:12px; }
 }
 
-/* Keep the map readable until the user starts a follow-up. */
-.app-chrome .refine-fab { position:fixed; z-index:3; right:clamp(16px,3vw,46px); bottom:max(18px,env(safe-area-inset-bottom)); border-radius:30px; min-height:48px; padding:0 20px; box-shadow:0 8px 28px #0006,inset 0 1px #ffffff80; }
-.has-canvas .composer-dock { position:absolute; bottom:max(12px,env(safe-area-inset-bottom)); left:50%; transform:translateX(-50%); width:min(760px,95%); max-height:50dvh; overflow:auto; padding:8px 14px 14px; border:1px solid var(--line-strong); border-radius:24px; background:var(--surface); box-shadow:0 18px 60px #0009; }
-.has-canvas .followup-meta { margin:0 0 4px; padding-left:8px; }
-.has-canvas .report-inner { padding-bottom:90px; }
-.has-canvas .thread { padding-bottom:85px; }
-.has-canvas .conversation:has(.composer-dock) .thread { padding-bottom:180px; flex-basis:min(60dvh,540px); }
-.has-canvas .conversation:has(.composer-dock) .report-inner { padding-bottom:260px; }
 .sheet-body:has(.template-row) { gap:6px; }
 .template-row h3 { margin:16px 0 8px; }
 .template-row button { display:grid; width:100%; grid-template-columns:auto 1fr auto; align-items:center; gap:14px; background:var(--well); text-align:left; padding:14px; border-radius:14px; color:var(--accent-text); }
@@ -303,11 +284,38 @@
 .template-row strong,.template-row small { display:block; color:var(--ink); }
 .template-row small { color:var(--muted); line-height:1.45; margin-top:4px; }
 @media(max-width:850px) {
-  .app-chrome .refine-fab { position:static; min-height:44px; font-size:13px; padding:0 12px; box-shadow:none; }
   .app-shell:has(.has-canvas) .mode-badge { display:none; }
 }
 @media(max-width:380px) {
-  .app-chrome .refine-fab svg,.app-chrome .chrome-actions .ghost-button[aria-controls] svg { display:none; }
   .app-chrome .chrome-actions { gap:4px; }
   .app-chrome .chrome-actions button { padding-inline:8px; }
+}
+
+/* Chat remains the reading surface. Keep checklist state while its view is hidden. */
+.chat-page .brief-canvas { display:none; }
+.chat-page .thread { padding:clamp(20px,5vh,60px) 4vw 24px; background:radial-gradient(ellipse at 50% 0,#33595129,transparent 65%); }
+.chat-page .thread-inner,.chat-page .composer-inner { width:min(740px,100%); margin-inline:auto; }
+.chat-page .turn.assistant .turn-body { width:100%; max-width:650px; gap:16px; }
+.chat-page .bubble.assistant { font-size:17px; line-height:1.55; }
+.chat-page .composer-dock { padding:12px 4vw max(20px,env(safe-area-inset-bottom)); }
+.chat-page .chat-composer { background:linear-gradient(145deg,#243437,#172426); border:1px solid var(--line-strong); border-radius:22px; box-shadow:var(--raised); }
+.chat-page .composer-field textarea { max-height:22dvh; }
+.chat-guide { display:grid; gap:18px; padding:24px; background:linear-gradient(140deg,#233335,#172326); border:1px solid var(--line-strong); border-radius:22px; box-shadow:var(--raised); overflow-wrap:anywhere; animation:arrive .2s var(--ease); }
+.chat-guide h3 { font:450 clamp(24px,2.3vw,32px)/1.16 var(--display); letter-spacing:-.025em; margin:6px 0 0; }
+.chat-guide p { margin:12px 0 0; color:var(--ink-2); line-height:1.55; }
+.guide-label,.guide-actions,.chat-guide a,.guide-progress { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
+.guide-label,.chat-guide small { font-size:13px; font-weight:550; color:var(--muted); }
+.guide-label span { margin-left:auto; }
+.guide-label svg,.chat-guide small,.chat-guide a { color:var(--accent-text); }
+.chat-guide a { min-height:44px; width:fit-content; }
+.guide-progress { margin-bottom:16px; gap:4px; }
+.guide-progress i { height:4px; background:var(--line-strong); flex:1; border-radius:4px; }
+.guide-progress i[data-lit=true] { background:var(--accent); }
+.empty-state .composer-meta:has(.attach-hint:empty):not(:has(.hint-mode)) { display:none; }
+@media(max-width:640px) {
+  .chat-guide { padding:16px; gap:14px; }
+  .chat-page .turn.assistant { display:grid; grid-template-columns:minmax(0,1fr); }
+  .chat-page .bubble.assistant { font-size:16px; }
+  .chat-page .guide-actions .control { font-size:13px; padding-inline:10px; }
+  .chat-page .turn.user .turn-body { min-width:0; }
 }

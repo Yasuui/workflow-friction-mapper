@@ -1,8 +1,8 @@
 "use client";
 
 import { Sheet } from "./Sheet";
-import { LayoutGrid, X, History, ArrowRight, ArrowUp, BookOpen, ClipboardList as BriefIcon, FileSpreadsheet, GraduationCap, Handshake, Lightbulb, ListChecks, Mail, MessagesSquare, Paperclip as ClipIcon, Plus as PlusIcon, Route, ScanSearch, SlidersHorizontal, UserPlus } from "lucide-react";
-import { QuickStart } from "./QuickStart";
+import { LayoutGrid, ArrowRight, ArrowUp, BookOpen, ClipboardList as BriefIcon, FileSpreadsheet, GraduationCap, Handshake, ListChecks, Mail, MessagesSquare, Paperclip as ClipIcon, Plus as PlusIcon, UserPlus } from "lucide-react";
+import { ChatGuide } from "./ChatGuide";
 import { writingTip } from "@/lib/guidance";
 import { Lookout } from "@/components/Lookout";
 import { FormEvent, KeyboardEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -18,16 +18,12 @@ import {
   PRODUCT_LINE,
   PRODUCT_NAME,
   PRODUCT_SHORT_NAME,
-  WORKFLOW_INTENTS,
   WORKFLOW_STARTERS,
-  briefKicker,
   inferWorkflowIntent,
   intentLine,
   outboundMessages,
   splitAgentOutput,
-  stepIsFriction,
   stripIntentToken,
-  type AgentReport,
   type WorkflowIntent,
 } from "@/lib/agent-protocol";
 import { ATTACH_HINT, ATTACH_SHORT_HINT, FILE_ACCEPT, MAX_FILES, attachmentBudgetError, filesToChatParts } from "@/lib/chat-attachments";
@@ -139,23 +135,11 @@ function StreamProse({ text, caret }: { text: string; caret?: boolean }) {
   );
 }
 
-function briefSummary(report: AgentReport): string {
-  const steps = report.intent === "create" && report.proposedSteps.length ? report.proposedSteps : report.steps;
-  const parts = [`${steps.length} ${steps.length === 1 ? "step" : "steps"}`];
-  if (report.intent !== "create") {
-    const flagged = steps.filter((step) => stepIsFriction(report, step)).length;
-    parts.push(`${flagged} with friction`);
-  }
-  if (report.doThis.length) parts.push(`${report.doThis.length} ${report.doThis.length === 1 ? "action" : "actions"}`);
-  return parts.join(" · ");
-}
-
 function isTypingTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
   return target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName);
 }
 
-const intentIcons = {create: Route, improve: SlidersHorizontal, diagnose: ScanSearch};
 const outcomes: Record<string,string> = {
   "Client kickoff": "Collect a brief and agree on a start date.",
   "Study routine": "Turn a lecture into practice questions.",
@@ -165,14 +149,13 @@ const outcomes: Record<string,string> = {
   "Case monitoring": "Flag cases that need attention before a deadline.",
   Onboarding: "Track access, training and overdue tasks.",
 };
-const exampleIcons: Record<string, typeof Route> = {
+const exampleIcons: Record<string, typeof BookOpen> = {
   "Client kickoff": Handshake, "Study routine": GraduationCap, Newsletter: Mail,
   "Data review": FileSpreadsheet, "Meeting follow-up": MessagesSquare,
   "Case monitoring": ListChecks, Onboarding: UserPlus,
 };
 
 export function WorkflowChat() {
-  const [sketch, setSketch] = useState(false);
   const [draft, setDraft] = useState("");
   const [pendingFiles, setPendingFiles] = useState<File[]>([]);
   const [error, setError] = useState("");
@@ -183,18 +166,13 @@ export function WorkflowChat() {
   const [canvas, setCanvas] = useState<Revision | null>(null);
   const [snapshots, setSnapshots] = useState<Record<string, Revision>>({});
   const [templates, setTemplates] = useState(false);
-  const [refining, setRefining] = useState(false);
-  const refineButton = useRef<HTMLButtonElement>(null);
-  function refine() {
-    setRefining(true);
+  const [reviewing, setReviewing] = useState(false);
+  const backButton = useRef<HTMLButtonElement>(null);
+  function backToChat() {
+    setReviewing(false);
+    requestAnimationFrame(() => composerRef.current?.focus({preventScroll:true}));
   }
-  function collapse() {
-    setRefining(false);
-    requestAnimationFrame(() => refineButton.current?.focus());
-  }
-  const [historyOpen, setHistoryOpen] = useState(false);
   const [intent, setIntent] = useState<WorkflowIntent | null>(null);
-  const [exampleDraft, setExampleDraft] = useState("");
   const logRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const composerRef = useRef<HTMLTextAreaElement>(null);
@@ -215,8 +193,7 @@ export function WorkflowChat() {
       }) };
       setSnapshots((previous) => ({ ...previous, [message.id]: snapshot }));
       setCanvas(snapshot);
-      setRefining(false);
-      setHistoryOpen(mode !== "demo");
+
       captureProductEvent("analysis_completed", {
         ...resultContextFromAgent(report),
         primary_opportunity: report.opportunities.length || report.doThis.length ? "named" : "none",
@@ -227,10 +204,10 @@ export function WorkflowChat() {
 
   const busy = status === "submitted" || status === "streaming";
   const hasUser = messages.some((message) => message.role === "user");
-  const showIntentPicker = !hasUser;
+  const starting = !hasUser;
   const versions = Object.keys(snapshots);
   const activeVersion = canvas ? versions.indexOf(canvas.id) + 1 : 0;
-  const latest = activeVersion === versions.length;
+
 
   useEffect(() => {
     captureProductEvent("mapper_viewed", { acquisition_source: acquisitionSource() });
@@ -254,13 +231,10 @@ export function WorkflowChat() {
   useEffect(() => {
     if (!logRef.current) return;
     // The empty state reads top-down; a conversation follows its newest turn.
-    if (showIntentPicker) logRef.current.scrollTop = 0;
+    if (reviewing) return;
+    if (starting) logRef.current.scrollTop = 0;
     else if (pinToBottom.current) logRef.current.scrollTop = logRef.current.scrollHeight;
-  }, [messages, status, showIntentPicker, historyOpen]);
-
-  useLayoutEffect(() => {
-    if (refining) composerRef.current?.focus({ preventScroll: true });
-  }, [refining]);
+  }, [messages, status, starting, reviewing, snapshots]);
 
   // Grow the composer with its content, up to the CSS max-height.
   useLayoutEffect(() => {
@@ -268,30 +242,25 @@ export function WorkflowChat() {
     if (!field) return;
     field.style.height = "auto";
     field.style.height = `${field.scrollHeight}px`;
-  }, [draft, refining, canvas]);
+  }, [draft, reviewing, canvas]);
 
   // Keep shortcuts out of dialogs and text editing.
   useEffect(() => {
     function onKey(event: globalThis.KeyboardEvent) {
       if (document.querySelector("dialog[open]") || event.defaultPrevented) return;
-      if (event.key === "Escape" && refining && !busy) {
-        collapse();
-        return;
-      }
-      if (event.key === "Escape" && historyOpen) {
-        setHistoryOpen(false);
-        refineButton.current?.focus();
+      if (event.key === "Escape" && reviewing) {
+        backToChat();
         return;
       }
       if (event.key === "/" && !event.metaKey && !event.ctrlKey && !event.altKey && !isTypingTarget(event.target)) {
         event.preventDefault();
-        if (canvas && latest) refine();
+        if (reviewing) backToChat();
         else composerRef.current?.focus();
       }
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [historyOpen, refining, busy, canvas, latest]);
+  }, [reviewing]);
 
   const waitingForToken = useMemo(() => {
     if (status === "submitted") return true;
@@ -338,12 +307,9 @@ export function WorkflowChat() {
     }
     setIntent(resolved);
     setError(note);
-    if (exampleDraft && trimmed === exampleDraft) { usedExampleRef.current = true; }
-    setExampleDraft("");
     setDraft("");
     setPendingFiles([]);
     pinToBottom.current = true;
-    if (canvas) setHistoryOpen(true);
     const payload = trimmed ? `${intentLine(resolved)}\n${trimmed}` : intentLine(resolved);
     await sendMessage({ text: payload, files: parts }, { body: { intent: resolved } });
   }
@@ -362,19 +328,10 @@ export function WorkflowChat() {
     }
   }
 
-  function chooseIntent(next: WorkflowIntent) {
-    if (next !== intent && draft === exampleDraft) setDraft("");
-    if (next !== intent) setExampleDraft("");
-    setIntent(next);
-    setError("");
-    composerRef.current?.focus();
-  }
-
   function openBrief(id: string) {
-    setRefining(false);
     setCanvas(snapshots[id]);
-    setHistoryOpen(false);
-    requestAnimationFrame(() => refineButton.current?.focus({preventScroll:true}));
+    setReviewing(true);
+    requestAnimationFrame(() => backButton.current?.focus({preventScroll:true}));
   }
 
   function reset() {
@@ -386,12 +343,10 @@ export function WorkflowChat() {
     setError("");
 
     usedExampleRef.current = false;
-    setRefining(false);
+    setReviewing(false);
     setCanvas(null);
     setSnapshots({});
-    setHistoryOpen(false);
     setIntent(null);
-    setExampleDraft("");
     pinToBottom.current = true;
     requestAnimationFrame(() => composerRef.current?.focus());
   }
@@ -405,21 +360,15 @@ export function WorkflowChat() {
   // The greeting's guidance lives in the empty state, so the thread starts at the first real turn.
   const thread = messages.filter((message) => message.id !== GREETING_MESSAGE.id);
   const inferred = inferWorkflowIntent(draft);
-  const describesProcess = pendingFiles.length > 0 || /\b(we|currently|manually|every day|i usually|each day|i have to|then|steps|export)\b/i.test(draft);
+  const describesProcess = pendingFiles.length > 0 || /\b(we|i spend|too much time|following up|currently|manually|every day|i usually|each day|i have to|then|steps|export)\b/i.test(draft);
   const goal = intent ?? (describesProcess || inferred !== "improve" ? inferred : "create");
-  const selectedIntent = WORKFLOW_INTENTS.find((item) => item.id === goal);
   const placeholder = hasUser
-    ? mode === "live" ? "Ask about this workflow or add a constraint…" : "Add a detail or correction…"
-    : selectedIntent?.placeholder ?? "What are you trying to do?";
+    ? mode === "live" ? "Ask a question or change the plan…" : "Add a detail or correction…"
+    : "I spend too much time following up after meetings…";
 
-  const starters = goal === "create" ? IDEA_STARTERS : WORKFLOW_STARTERS;
   const attachmentHint = mode === "demo" ? "PDF, TXT, MD, CSV or JSON. Images need AI." : ATTACH_SHORT_HINT;
   const composer = (
     <div className="composer-dock">
-      {canvas && <div className="followup-meta">
-        <span role="status">{busy ? "Updating your plan…" : `Version ${activeVersion} · ${versions.length > 1 ? "Earlier plans in History" : "Try “30 minutes, 4 times a week”"}`}</span>
-        {!busy && <button className="control icon-only" type="button" aria-label="Close composer" onClick={collapse}><X/></button>}
-      </div>}
       <div className="composer-inner">
         <form className="chat-composer" onSubmit={handleSubmit}>
           {pendingFiles.length > 0 ? (
@@ -445,14 +394,13 @@ export function WorkflowChat() {
               />
               <ClipIcon />
             </label>
-            {showIntentPicker && <button className="prompt-help" type="button" onClick={() => setSketch(true)}><Lightbulb /> Guide me</button>}
             <label className="composer-field">
               <span className="sr-only">Message Mapper</span>
               <textarea
                 id="workflow-message"
                 ref={composerRef}
-                aria-describedby={showIntentPicker ? "writing-tip" : undefined}
-                rows={showIntentPicker ? 3 : 1}
+                aria-describedby={starting ? "writing-tip" : undefined}
+                rows={starting ? 3 : 1}
                 value={draft}
                 maxLength={4000}
                 placeholder={placeholder}
@@ -468,17 +416,17 @@ export function WorkflowChat() {
                 <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor" /></svg>
               </button>
             ) : (
-              <button className="send-button" type="submit" aria-label={showIntentPicker ? "Make plan" : "Send message"}>
-                {showIntentPicker && <span>Make plan</span>}
-                {showIntentPicker ? <ArrowRight /> : <ArrowUp />}
+              <button className="send-button" type="submit" aria-label={starting ? "Send" : "Send message"}>
+                {starting && <span>Send</span>}
+                {starting ? <ArrowRight /> : <ArrowUp />}
               </button>
             )}
           </div>
         </form>
         {error ? <p className="form-error" role="alert">{error}</p> : null}
         <div className={`composer-meta ${hasUser ? "is-quiet" : ""}`}>
-          {showIntentPicker && <p id="writing-tip" className="attach-hint" key={goal}>
-            {pendingFiles.length ? attachmentHint : draft && draft === exampleDraft ? "Edit this example or choose Make plan to try it as written." : writingTip(draft, goal)}
+          {starting && <p id="writing-tip" className="attach-hint" key={goal}>
+            {pendingFiles.length ? attachmentHint : draft ? writingTip(draft, goal) : ""}
           </p>}
           {mode !== "demo" && <p className="hint-mode">May go to an AI provider. Leave out sensitive data.</p>}
         </div>
@@ -489,7 +437,7 @@ export function WorkflowChat() {
   return (
     <>
       {templates && <Sheet title="Choose a template" close={() => setTemplates(false)}>
-        <p>Start with sample data. You can refine the plan after it opens.</p>
+        <p>Choose a sample to start a conversation. You can change the details in chat.</p>
         {mode !== "demo" && <p>Only the sample goes to the AI provider.</p>}
         {[...IDEA_STARTERS, ...WORKFLOW_STARTERS].map((item, index) => {
           const Icon = exampleIcons[item.label] ?? BookOpen;
@@ -504,14 +452,6 @@ export function WorkflowChat() {
           </div>;
         })}
       </Sheet>}
-      {sketch && <QuickStart intent={goal} existing={draft} close={() => setSketch(false)} apply={(value) => {
-        setIntent(goal);
-        setDraft(value);
-        setExampleDraft("");
-        setError("");
-        setSketch(false);
-        requestAnimationFrame(() => composerRef.current?.focus());
-      }} />}
       <header className="app-chrome">
         <Link className="wordmark" href="/">
           <span className="mark" aria-hidden="true"><FlowMark /></span>
@@ -527,15 +467,7 @@ export function WorkflowChat() {
             <span className="label-long">{MODE_LABEL[mode]}</span>
             <span className="label-short" aria-hidden="true">{MODE_SHORT[mode]}</span>
           </span>
-          {canvas && latest && !refining && !busy && (
-            <button className="control primary refine-fab" ref={refineButton} onClick={refine} title="Refine workflow (/)">
-              <MessagesSquare/>{draft || pendingFiles.length ? "Resume draft" : "Refine"}
-            </button>
-          )}
-          {canvas && <button type="button" className="ghost-button is-outlined" aria-controls="workflow-history"
-            aria-expanded={historyOpen} onClick={() => {pinToBottom.current=true; setHistoryOpen(!historyOpen);}}>
-            <History/> History
-          </button>}
+          {reviewing && <button className="control primary" ref={backButton} onClick={backToChat}><MessagesSquare/>Back to chat</button>}
           {hasUser && <button type="button" className="ghost-button is-outlined" aria-label="New analysis" onClick={reset}>
             <PlusIcon />
             <span className="label-collapse">New analysis</span>
@@ -543,55 +475,22 @@ export function WorkflowChat() {
         </div>
       </header>
 
-      <div className={`studio-panes ${canvas ? "has-canvas" : ""}`}>
+      <div className={`studio-panes ${reviewing ? "has-canvas" : hasUser ? "chat-page" : ""}`}>
         <section className="conversation" aria-label="Conversation with Mapper">
-          {canvas && <BriefCanvas revision={canvas} version={activeVersion} onRefine={latest ? refine : () => openBrief(versions[versions.length-1])}/>}
-          <div id="workflow-history" className="thread" hidden={Boolean(canvas && !historyOpen)} ref={logRef} onScroll={onThreadScroll} role="log" aria-live="polite" aria-label="Workflow conversation">
+          {canvas && <BriefCanvas revision={canvas} version={activeVersion} onRefine={backToChat}/>}
+          <div id="workflow-history" className="thread" hidden={reviewing} ref={logRef} onScroll={onThreadScroll} role="log" aria-live="polite" aria-label="Workflow conversation">
             <div className="thread-inner">
-              {showIntentPicker ? (
+              {starting ? (
                 <section className="empty-state" aria-labelledby="empty-title">
                   <div className="empty-head">
 
-                    <h1 id="empty-title">What’s your workflow?</h1>
+                    <h1 id="empty-title">What would you like to make easier?</h1>
                     <p>{AGENT_GREETING}</p>
                   </div>
-                  <div className="intent-cards" role="group" aria-label="Choose a goal">
-                    {WORKFLOW_INTENTS.map((card) => {
-                      const Icon = intentIcons[card.id];
-                      return (
-                      <button key={card.id} type="button"
-                        className={`intent-card ${goal === card.id ? "is-selected" : ""}`}
-                        aria-pressed={goal === card.id}
-                        onClick={() => chooseIntent(card.id)}>
-                        <Icon />{card.title}
-                      </button>
-                    );})}
-                  </div>
                   {composer}
-                  {(!draft.trim() || draft === exampleDraft) && (
-                    <div className="sample-row">
-                      <p className="sample-label">Try an editable example</p>
-                      <div className="starter-chips">
-                        {!draft.trim() && !pendingFiles.length && <button type="button" onClick={() => setTemplates(true)}><LayoutGrid/>All templates</button>}
-                        {starters.map((starter) => {
-                          const Icon = exampleIcons[starter.label] ?? BookOpen;
-                          return (
-                          <button key={starter.label} type="button" onClick={() => {
-                            if (starter.analyticsLabel) {
-                              captureProductEvent("example_selected", { example_label: starter.analyticsLabel });
-                            }
-                            setIntent(goal);
-                            setDraft(starter.prompt);
-                            setExampleDraft(starter.prompt);
-                            setError("");
-                            composerRef.current?.focus();
-                          }}>
-                            <Icon />{starter.label}
-                          </button>
-                        );})}
-                      </div>
-                    </div>
-                  )}
+                  {!draft.trim() && !pendingFiles.length && <div className="starter-chips">
+                    <button type="button" onClick={() => setTemplates(true)}><LayoutGrid/>Browse templates</button>
+                  </div>}
                 </section>
               ) : null}
               {thread.map((message, index) => {
@@ -625,26 +524,14 @@ export function WorkflowChat() {
                         <div className="brief-chip is-pending" role="status">
                           <span className="brief-chip-icon" aria-hidden="true"><BriefIcon /></span>
                           <span className="brief-chip-copy">
-                            <strong>Drafting the brief</strong>
-                            <span>Mapping steps, friction and first moves</span>
+                            <strong>Building your plan</strong>
+                            <span>Finding a practical first step</span>
                           </span>
                           <span className="thinking-dots" aria-hidden="true"><i /><i /><i /></span>
                         </div>
                       ) : null}
-                      {report && !streamingThis ? (
-                        <button
-                          type="button"
-                          className={`brief-chip ${canvas?.id === message.id ? "is-active" : ""}`}
-                          disabled={busy} onClick={() => openBrief(message.id)}
-                        >
-                          <span className="brief-chip-icon" aria-hidden="true"><BriefIcon /></span>
-                          <span className="brief-chip-copy">
-                            <strong>Version {versions.indexOf(message.id)+1} · {briefKicker(report.intent)}</strong>
-                            <span>{briefSummary(report)}</span>
-                          </span>
-                          <span className="brief-chip-cta">{canvas?.id === message.id ? "Viewing" : "Open →"}</span>
-                        </button>
-                      ) : null}
+                      {report && !streamingThis && <ChatGuide revision={snapshots[message.id]}
+                        version={versions.indexOf(message.id)+1} busy={busy} open={()=>openBrief(message.id)}/>}
                     </div>
                   </article>
                 );
@@ -659,14 +546,10 @@ export function WorkflowChat() {
                 </article>
               ) : null}
             </div>
-            {showIntentPicker && <Lookout />}
+            {starting && <Lookout />}
           </div>
 
-          {canvas && !latest ? (
-            <div className="past-revision">Viewing version {activeVersion}. Your edits are kept in this tab.
-              <button type="button" className="control primary" onClick={()=>openBrief(versions[versions.length-1])}>Return to latest <ArrowRight/></button>
-            </div>
-          ) : !showIntentPicker && (!canvas || refining || busy) && composer}
+          {!starting && !reviewing && composer}
         </section>
       </div>
     </>

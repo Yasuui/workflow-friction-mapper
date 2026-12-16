@@ -30,9 +30,9 @@ Teams often automate a process before they understand it. This agent is the firs
 
 ## How it works
 
-1. **Choose a goal.** Start from scratch, improve a process or find a bottleneck. Edit a sample or enter your own workflow and select Make plan.
+1. **Start a conversation.** Describe a goal or bottleneck, or choose a fictional sample from Browse templates.
 2. **Read what you share.** Text, Markdown, CSV, JSON, and PDF text go to the optimizer. Images go to the live model when a key is present.
-3. **Try the checklist.** Use More ideas to insert a suggested change after a step. Send corrections below the map. History reopens each version with its own edits and checks. Claims are facts from your material or labeled inferences — no invented hours or tools.
+3. **Try the first action.** Walk me through it shows one example at a time. View workflow opens that version’s editable checklist. Back to chat returns to the conversation for questions and corrections. Claims are facts from your material or labeled inferences — no invented hours or tools.
 4. **Take it with you.** Copy, download Markdown (`workflow-optimization-brief.md`), PDF (`workflow-optimization-brief.pdf`), or an inert **n8n workflow scaffold** (`workflow-scaffold.n8n.json`): one placeholder node per plan step, named by what it does, with notes for review, failure handling and launch tests. Example: [`docs/n8n/example-data-review.n8n.json`](docs/n8n/example-data-review.n8n.json).
 
 Without a model key the UI runs in **demo mode** (the rule-based agent, grounded in what you typed). With `OPENAI_API_KEY`, `/api/optimize` uses **gpt-5-mini** (`MODEL`, fallback `gpt-4.1-mini`). Set `LLM_BASE_URL`, `LLM_API_KEY` and `MODEL` to use any OpenAI-compatible endpoint instead, including free and low-cost models. See [`.env.example`](.env.example) and [`lib/model-provider.ts`](lib/model-provider.ts).
@@ -41,13 +41,15 @@ The tool does not replace process owners, security review, or measured validatio
 
 ## Product views
 
-![Editable study workflow](docs/screenshots/checklist.jpg)
+![Chat walkthrough](docs/screenshots/chat-390.jpg)
 
 ![Interactive workflow map](docs/screenshots/planner-1440.jpg)
 
+[Checklist detail](docs/screenshots/checklist.jpg)
+
 ![Booking and referrals](docs/screenshots/lookout.jpg)
 
-Choose **Guide me** to draft a trigger, action and outcome. Select a step for a practical template, or open **Setup help** for an optional tool and official guide. Marking a step done advances to the next unfinished step. The checklist can be copied or imported into Notion as Markdown. The original assessment and its PDF, Markdown and n8n exports stay unchanged. Checklist edits stay in this tab and are excluded from follow-up messages. Save before refreshing or starting a new analysis.
+Choose **View workflow** for the optional map. Select a step for a practical template, or open **Setup help** for an optional tool and official guide. Marking a step done advances to the next unfinished step. The checklist can be copied or imported into Notion as Markdown. The original assessment and its PDF, Markdown and n8n exports stay unchanged. Checklist edits stay in this tab and are excluded from follow-up messages. Save before refreshing or starting a new analysis.
 
 The booking and referral buttons use separate campaign tags on Yonis’s Cal.com link. When analytics is configured, count `contact_clicked` for `calcom` and `referral_copied` separately. Neither event confirms a booked call. No workflow or identifying detail is placed in the URL.
 
@@ -89,7 +91,7 @@ Open `http://localhost:3000`. Demo mode works with no API key.
 
 Use a dedicated **Mapper Gemini Trial** 1Password Environment with `GEMINI_API_KEY` from a Google project on the [free tier](https://ai.google.dev/gemini-api/docs/pricing) with billing disabled. Use sample content only. Google may use free-tier submissions to improve products. For local testing run `MAPPER_GEMINI_TRIAL=1 op run --environment <id> -- npm run dev`. The flag pins Gemini 3.1 Flash-Lite through [Google’s compatibility endpoint](https://ai.google.dev/gemini-api/docs/openai). No key means rules even if another provider is configured. The flag cannot verify account billing. Stop the server and omit the flag to return to normal provider selection.
 
-Choose **All templates** to run one of seven samples. **Refine** or `/` opens the floating composer. Escape keeps the draft for later. The sample, chat and attachment contents go to the provider in live mode. Only use synthetic examples in this trial.
+Choose **Browse templates** to run one of seven samples. Ask “Explain step 1” or send a correction. Escape returns from the map to chat. The sample, chat and attachment contents go to the provider in live mode. Only use synthetic examples in this trial.
 
 ### Alternative gateway
 

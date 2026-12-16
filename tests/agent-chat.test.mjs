@@ -169,10 +169,10 @@ test("kind prefixes are stripped before display", () => {
   assert.equal(stripKindPrefix("Manual review"), "Manual review");
 });
 
-test("demo spoken reply stays short and points to the canvas", async () => {
+test("demo spoken reply stays short and self-contained", async () => {
   const source = await readFile(new URL("../lib/demo-agent.ts", import.meta.url), "utf8");
   assert.doesNotMatch(source, /on the right/);
-  assert.match(source, /in the brief/);
+  assert.doesNotMatch(source, /The brief is ready/);
   assert.match(source, /lowerFirst/);
   assert.doesNotMatch(source, /const spoken = question/);
   const fenced = "The main friction is manual data cleanup. I’ve mapped it in the brief.\n\n```workflow-report\n{\"summary\":\"Longer brief for the download.\",\"steps\":[\"Export\"],\"friction\":[],\"bottlenecks\":[],\"opportunities\":[],\"firstMove\":\"Ship a checklist.\",\"assumptions\":[],\"missing\":[],\"question\":null,\"hours\":{\"annualManual\":260,\"basis\":\"30 minutes × 10 runs/week × 52\",\"kind\":\"fact\"}}\n```";
@@ -193,11 +193,11 @@ test("demo Excel brief includes meaning and a worked automation example", () => 
   assert.ok(report.automations.some((item) => item.example && item.example.length > 10));
   assert.match(report.automations.map((item) => `${item.title} ${item.example}`).join(" "), /Status|Missing:|Request ID/);
   assert.match(reportToMarkdown(report), /What this is telling you/);
-  assert.match(prose, /in the brief/);
+  assert.match(prose, /single example/);
   assert.doesNotMatch(prose, /on the right/);
 });
 
-test("chat keeps the brief on a persistent canvas instead of in the thread", async () => {
+test("chat offers an inline guide and optional workflow view", async () => {
   const chat = await readFile(new URL("../components/WorkflowChat.tsx", import.meta.url), "utf8");
   const face = await readFile(new URL("../components/MapperFace.tsx", import.meta.url), "utf8");
   const sticker = await readFile(new URL("../components/StickerAgent.tsx", import.meta.url), "utf8");
@@ -206,11 +206,12 @@ test("chat keeps the brief on a persistent canvas instead of in the thread", asy
   const attachments = await readFile(new URL("../lib/chat-attachments.ts", import.meta.url), "utf8");
   assert.match(chat, /BriefCanvas/);
   assert.match(chat, /studio-panes/);
-  assert.match(chat, /intent-card/);
+  assert.doesNotMatch(chat, /intent-card/);
+  assert.match(chat, /<ChatGuide/);
   assert.match(chat, /workflow-history/);
   assert.match(chat, /ATTACH_HINT/);
   assert.match(chat, /starter-chips/);
-  assert.match(chat, /Try an editable example/);
+  assert.match(chat, /Browse templates/);
   assert.doesNotMatch(chat, /<ReportCard/);
   assert.match(face, /viewBox="0 0 48 48"/);
   assert.match(face, /prefers-reduced-motion/);
@@ -233,7 +234,7 @@ test("inline workspace keeps the composer available and uses native dialogs for 
   const sheet = await readFile(new URL("../components/Sheet.tsx", import.meta.url), "utf8");
   const css = await readFile(new URL("../app/globals.css", import.meta.url), "utf8");
   assert.doesNotMatch(chat, /canvasModal|setCanvasOpen/);
-  assert.match(chat, /Drafting the brief/);
+  assert.match(chat, /Building your plan/);
   assert.doesNotMatch(canvas, /aria-modal/);
   assert.match(sheet, /showModal/);
   assert.match(css, /@media \(pointer:coarse\), \(max-width:640px\) \{[^}]*min-height:40px/);
@@ -329,4 +330,14 @@ test("a suggested pattern keeps explicit recipients and timing in the plan", () 
   assert.ok(report.proposedSteps.some((step) => step.includes(goal)));
   assert.ok(report.buildPlan.steps.some((step) => step.includes(goal)));
   assert.deepEqual(report.automations, []);
+});
+
+test("asking about one action keeps the conversation on the existing version", () => {
+  const input = WORKFLOW_STARTERS[0].prompt;
+  const reply = splitAgentOutput(buildDemoReply(input + "\n\nExplain step 1", "diagnose"));
+  assert.equal(reply.report, null);
+  assert.match(reply.prose, /Status/);
+  assert.match(reply.prose, /COUNTIF/);
+  assert.equal(splitAgentOutput(buildDemoReply(input+"\n\nExplain step 99","diagnose")).report,null);
+  assert.ok(splitAgentOutput(buildDemoReply(input+"\n\nCorrection: 30 minutes, 4 times a week.","diagnose")).report);
 });
