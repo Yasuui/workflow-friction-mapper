@@ -77,7 +77,7 @@ export const WORKFLOW_STARTERS: Array<{
     label: "Case monitoring",
     analyticsLabel: "case_monitoring",
     prompt:
-      "A new IT case enters the queue. Review its priority and assign an owner. Check the status each day. Notify the owner near the service deadline. Close the case after confirmation. 15 minutes, 20 times a week, 3 handoffs. Internal.",
+      "Open the new IT case in the queue. Review its priority and assign an owner. Check the status each day. Notify the owner near the service deadline. Close the case after confirmation. 15 minutes, 20 times a week, 3 handoffs. Internal.",
   },
   {
     label: "Onboarding",

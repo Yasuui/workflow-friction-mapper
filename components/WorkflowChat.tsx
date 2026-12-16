@@ -1,6 +1,7 @@
 "use client";
 
-import { History, ArrowRight, ArrowUp, BookOpen, ClipboardList as BriefIcon, FileSpreadsheet, GraduationCap, Handshake, Lightbulb, ListChecks, Mail, MessagesSquare, Paperclip as ClipIcon, Plus as PlusIcon, Route, ScanSearch, SlidersHorizontal, UserPlus } from "lucide-react";
+import { Sheet } from "./Sheet";
+import { LayoutGrid, X, History, ArrowRight, ArrowUp, BookOpen, ClipboardList as BriefIcon, FileSpreadsheet, GraduationCap, Handshake, Lightbulb, ListChecks, Mail, MessagesSquare, Paperclip as ClipIcon, Plus as PlusIcon, Route, ScanSearch, SlidersHorizontal, UserPlus } from "lucide-react";
 import { QuickStart } from "./QuickStart";
 import { writingTip } from "@/lib/guidance";
 import { Lookout } from "@/components/Lookout";
@@ -155,6 +156,15 @@ function isTypingTarget(target: EventTarget | null): boolean {
 }
 
 const intentIcons = {create: Route, improve: SlidersHorizontal, diagnose: ScanSearch};
+const outcomes: Record<string,string> = {
+  "Client kickoff": "Collect a brief and agree on a start date.",
+  "Study routine": "Turn a lecture into practice questions.",
+  Newsletter: "Take one idea from outline to publication.",
+  "Data review": "Catch missing and duplicate rows before handoff.",
+  "Meeting follow-up": "Turn notes into tasks with owners and deadlines.",
+  "Case monitoring": "Flag cases that need attention before a deadline.",
+  Onboarding: "Track access, training and overdue tasks.",
+};
 const exampleIcons: Record<string, typeof Route> = {
   "Client kickoff": Handshake, "Study routine": GraduationCap, Newsletter: Mail,
   "Data review": FileSpreadsheet, "Meeting follow-up": MessagesSquare,
@@ -172,6 +182,16 @@ export function WorkflowChat() {
   // The canvas shows one brief at a time; older briefs in the thread can be reopened by message id.
   const [canvas, setCanvas] = useState<Revision | null>(null);
   const [snapshots, setSnapshots] = useState<Record<string, Revision>>({});
+  const [templates, setTemplates] = useState(false);
+  const [refining, setRefining] = useState(false);
+  const refineButton = useRef<HTMLButtonElement>(null);
+  function refine() {
+    setRefining(true);
+  }
+  function collapse() {
+    setRefining(false);
+    requestAnimationFrame(() => refineButton.current?.focus());
+  }
   const [historyOpen, setHistoryOpen] = useState(false);
   const [intent, setIntent] = useState<WorkflowIntent | null>(null);
   const [exampleDraft, setExampleDraft] = useState("");
@@ -195,6 +215,7 @@ export function WorkflowChat() {
       }) };
       setSnapshots((previous) => ({ ...previous, [message.id]: snapshot }));
       setCanvas(snapshot);
+      setRefining(false);
       setHistoryOpen(mode !== "demo");
       captureProductEvent("analysis_completed", {
         ...resultContextFromAgent(report),
@@ -237,31 +258,40 @@ export function WorkflowChat() {
     else if (pinToBottom.current) logRef.current.scrollTop = logRef.current.scrollHeight;
   }, [messages, status, showIntentPicker, historyOpen]);
 
+  useLayoutEffect(() => {
+    if (refining) composerRef.current?.focus({ preventScroll: true });
+  }, [refining]);
+
   // Grow the composer with its content, up to the CSS max-height.
   useLayoutEffect(() => {
     const field = composerRef.current;
     if (!field) return;
     field.style.height = "auto";
     field.style.height = `${field.scrollHeight}px`;
-  }, [draft]);
+  }, [draft, refining, canvas]);
 
   // Keep shortcuts out of dialogs and text editing.
   useEffect(() => {
     function onKey(event: globalThis.KeyboardEvent) {
       if (document.querySelector("dialog[open]") || event.defaultPrevented) return;
+      if (event.key === "Escape" && refining && !busy) {
+        collapse();
+        return;
+      }
       if (event.key === "Escape" && historyOpen) {
         setHistoryOpen(false);
-        composerRef.current?.focus();
+        refineButton.current?.focus();
         return;
       }
       if (event.key === "/" && !event.metaKey && !event.ctrlKey && !event.altKey && !isTypingTarget(event.target)) {
         event.preventDefault();
-        composerRef.current?.focus();
+        if (canvas && latest) refine();
+        else composerRef.current?.focus();
       }
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [historyOpen]);
+  }, [historyOpen, refining, busy, canvas, latest]);
 
   const waitingForToken = useMemo(() => {
     if (status === "submitted") return true;
@@ -287,7 +317,7 @@ export function WorkflowChat() {
     if (fileRef.current) fileRef.current.value = "";
   }
 
-  async function submitConversation(text: string, files: File[]) {
+  async function submitConversation(text: string, files: File[], resolved = goal) {
     const trimmed = text.trim();
     if (!trimmed && files.length === 0) {
       setError("Add a short description of the workflow first.");
@@ -298,7 +328,7 @@ export function WorkflowChat() {
       setError("Rules can’t read images. Remove the image and paste its text instead.");
       return;
     }
-    const resolved = goal;
+
     const { parts, note } = await filesToChatParts(files);
     // Check the combined size before clearing the composer, so the person can remove a file.
     const budgetError = attachmentBudgetError(messages, parts);
@@ -306,7 +336,7 @@ export function WorkflowChat() {
       setError(budgetError);
       return;
     }
-    if (!intent) setIntent(resolved);
+    setIntent(resolved);
     setError(note);
     if (exampleDraft && trimmed === exampleDraft) { usedExampleRef.current = true; }
     setExampleDraft("");
@@ -341,9 +371,10 @@ export function WorkflowChat() {
   }
 
   function openBrief(id: string) {
+    setRefining(false);
     setCanvas(snapshots[id]);
     setHistoryOpen(false);
-    composerRef.current?.focus({preventScroll:true});
+    requestAnimationFrame(() => refineButton.current?.focus({preventScroll:true}));
   }
 
   function reset() {
@@ -355,6 +386,7 @@ export function WorkflowChat() {
     setError("");
 
     usedExampleRef.current = false;
+    setRefining(false);
     setCanvas(null);
     setSnapshots({});
     setHistoryOpen(false);
@@ -386,7 +418,7 @@ export function WorkflowChat() {
     <div className="composer-dock">
       {canvas && <div className="followup-meta">
         <span role="status">{busy ? "Updating your plan…" : `Version ${activeVersion} · ${versions.length > 1 ? "Earlier plans in History" : "Try “30 minutes, 4 times a week”"}`}</span>
-        {historyOpen && <button className="control quiet" type="button" onClick={()=>setHistoryOpen(false)}>Hide chat</button>}
+        {!busy && <button className="control icon-only" type="button" aria-label="Close composer" onClick={collapse}><X/></button>}
       </div>}
       <div className="composer-inner">
         <form className="chat-composer" onSubmit={handleSubmit}>
@@ -456,6 +488,22 @@ export function WorkflowChat() {
 
   return (
     <>
+      {templates && <Sheet title="Choose a template" close={() => setTemplates(false)}>
+        <p>Start with sample data. You can refine the plan after it opens.</p>
+        {mode !== "demo" && <p>Only the sample goes to the AI provider.</p>}
+        {[...IDEA_STARTERS, ...WORKFLOW_STARTERS].map((item, index) => {
+          const Icon = exampleIcons[item.label] ?? BookOpen;
+          const target = item.analyticsLabel ? (item.label === "Data review" || item.label === "Case monitoring" ? "diagnose" : "improve") : "create";
+          return <div className="template-row" key={item.label}>
+            {(index === 0 || index === IDEA_STARTERS.length) && <h3>{index === 0 ? "Personal & client work" : "Team operations"}</h3>}
+            <button type="button" disabled={busy} onClick={() => {
+              setTemplates(false);
+              usedExampleRef.current = true;
+              void submitConversation(item.prompt, [], target);
+            }}><Icon/><span><strong>{item.label}</strong><small>{outcomes[item.label]}</small></span><ArrowRight/></button>
+          </div>;
+        })}
+      </Sheet>}
       {sketch && <QuickStart intent={goal} existing={draft} close={() => setSketch(false)} apply={(value) => {
         setIntent(goal);
         setDraft(value);
@@ -479,6 +527,11 @@ export function WorkflowChat() {
             <span className="label-long">{MODE_LABEL[mode]}</span>
             <span className="label-short" aria-hidden="true">{MODE_SHORT[mode]}</span>
           </span>
+          {canvas && latest && !refining && !busy && (
+            <button className="control primary refine-fab" ref={refineButton} onClick={refine} title="Refine workflow (/)">
+              <MessagesSquare/>{draft || pendingFiles.length ? "Resume draft" : "Refine"}
+            </button>
+          )}
           {canvas && <button type="button" className="ghost-button is-outlined" aria-controls="workflow-history"
             aria-expanded={historyOpen} onClick={() => {pinToBottom.current=true; setHistoryOpen(!historyOpen);}}>
             <History/> History
@@ -492,7 +545,7 @@ export function WorkflowChat() {
 
       <div className={`studio-panes ${canvas ? "has-canvas" : ""}`}>
         <section className="conversation" aria-label="Conversation with Mapper">
-          {canvas && <BriefCanvas revision={canvas} version={activeVersion} onRefine={() => composerRef.current?.focus()}/>}
+          {canvas && <BriefCanvas revision={canvas} version={activeVersion} onRefine={latest ? refine : () => openBrief(versions[versions.length-1])}/>}
           <div id="workflow-history" className="thread" hidden={Boolean(canvas && !historyOpen)} ref={logRef} onScroll={onThreadScroll} role="log" aria-live="polite" aria-label="Workflow conversation">
             <div className="thread-inner">
               {showIntentPicker ? (
@@ -519,6 +572,7 @@ export function WorkflowChat() {
                     <div className="sample-row">
                       <p className="sample-label">Try an editable example</p>
                       <div className="starter-chips">
+                        {!draft.trim() && !pendingFiles.length && <button type="button" onClick={() => setTemplates(true)}><LayoutGrid/>All templates</button>}
                         {starters.map((starter) => {
                           const Icon = exampleIcons[starter.label] ?? BookOpen;
                           return (
@@ -612,7 +666,7 @@ export function WorkflowChat() {
             <div className="past-revision">Viewing version {activeVersion}. Your edits are kept in this tab.
               <button type="button" className="control primary" onClick={()=>openBrief(versions[versions.length-1])}>Return to latest <ArrowRight/></button>
             </div>
-          ) : !showIntentPicker && composer}
+          ) : !showIntentPicker && (!canvas || refining || busy) && composer}
         </section>
       </div>
     </>

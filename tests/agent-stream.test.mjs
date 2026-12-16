@@ -160,3 +160,18 @@ test("attachment text the server read is returned as a data-source part for grou
   const plain = await finalMessage(streamAgentReply({ attempts: [], system: "s", messages: [user], demoReply, delayMs: 0 }));
   assert.equal(plain.parts.some((part) => part.type === "data-source"), false);
 });
+
+test("Gemini trial streams through Google's compatibility endpoint with no secondary request", async (t) => {
+  const { liveConfig } = await import("../lib/model-provider.ts");
+  const config = liveConfig({ MAPPER_GEMINI_TRIAL: "1", GEMINI_API_KEY: "fixture" });
+  const requests = [];
+  t.mock.method(globalThis, "fetch", async (url, init) => {
+    requests.push([String(url), JSON.parse(init.body).model]);
+    const chunk = { id: "test", created: 1, model: "gemini-3.1-flash-lite",
+      choices: [{ index: 0, delta: { role: "assistant", content: "Check the owner." }, finish_reason: "stop" }] };
+    return new Response(`data: ${JSON.stringify(chunk)}\n\ndata: [DONE]\n\n`, {headers: {"Content-Type": "text/event-stream"}});
+  });
+  const reply = await finalMessage(streamAgentReply({ attempts: config.attempts(), system: "test", messages: [user], demoReply }));
+  assert.deepEqual(requests, [["https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", "gemini-3.1-flash-lite"]]);
+  assert.equal(textOf(reply), "Check the owner.");
+});

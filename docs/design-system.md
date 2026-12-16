@@ -2,11 +2,11 @@
 
 ## First use
 
-Show a single workspace with a goal selector, an editable prompt, and one primary action. Examples populate the prompt without submitting. Guide me asks for a trigger, an action and an outcome, then returns the draft for review. A specific hint replaces the general prompt as people type. This follows [NN/g’s research on contextual help](https://www.nngroup.com/articles/onboarding-tutorials/).
+Show a single workspace with a goal selector, an editable prompt, and one primary action. Example chips populate the prompt without submitting. All templates opens a chooser that runs a sample immediately on selection. Guide me asks for a trigger, an action and an outcome, then returns the draft for review. A specific hint replaces the general prompt as people type. This follows [NN/g’s research on contextual help](https://www.nngroup.com/articles/onboarding-tutorials/).
 
 ## Reading and acting
 
-Show the assessment and one active step. On wide screens the step list runs above it. At 850px and below, Choose a step opens the same list on demand. Use real examples, mark suggestions as optional and never present a link generated from user text as an official source. External links must be fixed first-party URLs. Switch ideas, build details and evidence in place. Keep the composer available below the latest map. History opens inline and preserves each version’s checklist. Keep exports in a dialog per [progressive disclosure](https://www.nngroup.com/articles/progressive-disclosure/).
+Show the assessment and one active step. On wide screens the step list runs above it. At 850px and below, Choose a step opens the same list on demand. Use real examples, mark suggestions as optional and never present a link generated from user text as an official source. External links must be fixed first-party URLs. Switch ideas, build details and evidence in place. Open the floating composer with Refine or the slash key. Keep the trigger in the header on narrow screens to avoid obscuring the example table. Escape keeps an unsent draft. History opens inline and preserves each version’s checklist. Keep exports in a dialog per [progressive disclosure](https://www.nngroup.com/articles/progressive-disclosure/).
 
 ## Visual language
 

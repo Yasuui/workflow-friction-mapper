@@ -287,3 +287,27 @@
   .past-revision { flex-direction:column; }
   .followup-meta { font-size:12px; }
 }
+
+/* Keep the map readable until the user starts a follow-up. */
+.app-chrome .refine-fab { position:fixed; z-index:3; right:clamp(16px,3vw,46px); bottom:max(18px,env(safe-area-inset-bottom)); border-radius:30px; min-height:48px; padding:0 20px; box-shadow:0 8px 28px #0006,inset 0 1px #ffffff80; }
+.has-canvas .composer-dock { position:absolute; bottom:max(12px,env(safe-area-inset-bottom)); left:50%; transform:translateX(-50%); width:min(760px,95%); max-height:50dvh; overflow:auto; padding:8px 14px 14px; border:1px solid var(--line-strong); border-radius:24px; background:var(--surface); box-shadow:0 18px 60px #0009; }
+.has-canvas .followup-meta { margin:0 0 4px; padding-left:8px; }
+.has-canvas .report-inner { padding-bottom:90px; }
+.has-canvas .thread { padding-bottom:85px; }
+.has-canvas .conversation:has(.composer-dock) .thread { padding-bottom:180px; flex-basis:min(60dvh,540px); }
+.has-canvas .conversation:has(.composer-dock) .report-inner { padding-bottom:260px; }
+.sheet-body:has(.template-row) { gap:6px; }
+.template-row h3 { margin:16px 0 8px; }
+.template-row button { display:grid; width:100%; grid-template-columns:auto 1fr auto; align-items:center; gap:14px; background:var(--well); text-align:left; padding:14px; border-radius:14px; color:var(--accent-text); }
+.template-row button:hover { background:var(--accent-soft); }
+.template-row strong,.template-row small { display:block; color:var(--ink); }
+.template-row small { color:var(--muted); line-height:1.45; margin-top:4px; }
+@media(max-width:850px) {
+  .app-chrome .refine-fab { position:static; min-height:44px; font-size:13px; padding:0 12px; box-shadow:none; }
+  .app-shell:has(.has-canvas) .mode-badge { display:none; }
+}
+@media(max-width:380px) {
+  .app-chrome .refine-fab svg,.app-chrome .chrome-actions .ghost-button[aria-controls] svg { display:none; }
+  .app-chrome .chrome-actions { gap:4px; }
+  .app-chrome .chrome-actions button { padding-inline:8px; }
+}

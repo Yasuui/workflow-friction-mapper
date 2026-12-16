@@ -8,6 +8,7 @@ Workflow Friction Mapper is a chat agent that reads the workflow you share in or
 2. That message (and parsed attachment text) is posted to /api/optimize.
 3. Demo mode (no configured provider): a local streamed brief is generated on the server from what you shared. It does not call a model provider.
 4. Live mode (key present): the same payload is sent to the configured model provider so the agent can read it.
+   In the optional Gemini trial, Google processes these messages. Free-tier data may be used to improve Google products. Use fictional examples only. See [Google’s pricing and data-use table](https://ai.google.dev/gemini-api/docs/pricing).
 5. Copy and download (Markdown/PDF) run in the browser.
 6. Refreshing or starting a new chat clears the thread from memory.
 7. A small set of cookieless, anonymous product events may be sent to PostHog.

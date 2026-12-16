@@ -83,7 +83,17 @@ npm install
 npm run dev
 ```
 
-Open `http://localhost:3000`. Demo mode works with no API key. For an optional low-cost trial, use [Gemini 3.1 Flash-Lite](https://vercel.com/ai-gateway/models/google/gemini-3.1-flash-lite) through [Vercel AI Gateway](https://vercel.com/docs/ai-gateway/sdks-and-apis). Supply these server-side settings in a dedicated 1Password Environment for the preview.
+Open `http://localhost:3000`. Demo mode works with no API key.
+
+### Free-tier Gemini trial
+
+Use a dedicated **Mapper Gemini Trial** 1Password Environment with `GEMINI_API_KEY` from a Google project on the [free tier](https://ai.google.dev/gemini-api/docs/pricing) with billing disabled. Use sample content only. Google may use free-tier submissions to improve products. For local testing run `MAPPER_GEMINI_TRIAL=1 op run --environment <id> -- npm run dev`. The flag pins Gemini 3.1 Flash-Lite through [Google’s compatibility endpoint](https://ai.google.dev/gemini-api/docs/openai). No key means rules even if another provider is configured. The flag cannot verify account billing. Stop the server and omit the flag to return to normal provider selection.
+
+Choose **All templates** to run one of seven samples. **Refine** or `/` opens the floating composer. Escape keeps the draft for later. The sample, chat and attachment contents go to the provider in live mode. Only use synthetic examples in this trial.
+
+### Alternative gateway
+
+For an optional low-cost trial, use [Gemini 3.1 Flash-Lite](https://vercel.com/ai-gateway/models/google/gemini-3.1-flash-lite) through [Vercel AI Gateway](https://vercel.com/docs/ai-gateway/sdks-and-apis). Supply these server-side settings in a dedicated 1Password Environment for the preview.
 
 - Set `LLM_BASE_URL=https://ai-gateway.vercel.sh/v1` and `MODEL=google/gemini-3.1-flash-lite`.
 - Inject a project-scoped Gateway key as `LLM_API_KEY` at runtime. Leave `FALLBACK_MODEL` and `OPENAI_API_KEY` unset. Use `op run --environment <id> -- npm run dev` locally.

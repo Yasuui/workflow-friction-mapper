@@ -100,3 +100,13 @@ test("Gemini Gateway trial uses one configured chat model without a paid fallbac
   assert.equal(attempts[0].model.modelId, "google/gemini-3.1-flash-lite");
   assert.equal(attempts[0].providerOptions, undefined);
 });
+
+test("Gemini trial stays on the fixed Google model or uses rules", () => {
+  const env = { MAPPER_GEMINI_TRIAL:"1", OPENAI_API_KEY:"fixture", MODEL:"other", FALLBACK_MODEL:"other", LLM_BASE_URL:"https://example.invalid", LLM_API_KEY:"fixture" };
+  assert.equal(liveConfig(env).mode, "demo");
+  const config = liveConfig({...env, GEMINI_API_KEY:"fixture"});
+  assert.equal(config.provider, "gemini");
+  assert.deepEqual(config.models, ["gemini-3.1-flash-lite"]);
+  assert.equal(config.attempts().length, 1);
+  assert.equal(liveConfig({GEMINI_API_KEY:"fixture"}).mode, "demo");
+});
