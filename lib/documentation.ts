@@ -73,7 +73,17 @@ function read(article: Article) {
 
 // Keep the introduction plus the most relevant passage. Ranking inputs are
 // request-local and the shared cache contains only public article text.
-function passage(text: string, material: string, budget: number) {
+export function passage(text: string, material: string, budget: number, id: string) {
+  // Prefer the requested setup path over similarly worded edit/delete instructions.
+  if (id === "github" && !/from (?:a )?(?:discussion|project|comment|code|pull request)/i.test(material)) {
+    const section = text.split(/(?=^Creating an issue from )/im)
+      .find((part) => /^Creating an issue from a repository$/im.test(part));
+    if (section && section.length >= 120) return section.slice(0, budget);
+  }
+  if (id === "slack" && /channel|#\w+/i.test(material) && !/\b(delete|edit|remove|cancel)\b/i.test(material)) {
+    const start = text.search(/^Setting reminders for channels$/im);
+    if (start >= 0) return text.slice(start, start + budget);
+  }
   if (text.length <= budget) return text;
   const terms = new Set(
     material
@@ -108,12 +118,19 @@ export async function documentationFor(material: string) {
           {
             product: matched[i].tool,
             topic: matched[i].topic,
-            excerpt: passage(page.text, material, pages.length > 1 ? 1800 : 3000),
+            excerpt: passage(page.text, material, pages.length > 1 ? 1800 : 3000, page.id),
           },
         ]
       : [],
   );
   return { sources, references };
+}
+
+// Only fixed policy text can enter the system message.
+export function publishingRule(references: { product: string; excerpt: string }[]) {
+  return references.some((r) => r.product === "n8n" && /save and publish the workflow/i.test(r.excerpt))
+    ? "For n8n scheduling, explicitly end setup with Save and publish the workflow. Do not suggest an Active toggle or pin a node version."
+    : "";
 }
 
 // Keep remote text out of privileged system instructions, browser history and exports.
