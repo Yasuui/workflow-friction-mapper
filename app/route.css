@@ -359,3 +359,10 @@
   .connector { right:-19px; }
   .map-actions .mobile-steps { display:none; }
 }
+
+.guide-links { display:flex; flex-wrap:wrap; gap:0 18px; margin-block:-8px; }
+.guide-links a { font-size:14px; font-weight:550; gap:4px; }
+.guide-links a:hover { text-decoration:underline; text-underline-offset:4px; }
+.guide-links a .lucide { width:15px; height:15px; }
+.step-body .snippet { min-width:0; overflow-wrap:anywhere; }
+.step-body .snippet>div { flex-wrap:wrap; }

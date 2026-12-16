@@ -19,7 +19,7 @@ test("booking, referrals and setup links do not accept input as a destination", 
     assert.deepEqual([...url.searchParams.keys()], ["utm_source","utm_medium"]);
   }
   assert.notEqual(BOOKING, REFERRAL);
-  assert.equal(new URL(setupGuide("https://untrusted.invalid").url).hostname, "www.notion.com");
+  assert.equal(setupGuide("https://untrusted.invalid"), null);
 });
 
 test("assessment recomputes hours from supplied volume, never model estimates", () => {

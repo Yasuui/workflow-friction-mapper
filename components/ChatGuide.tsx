@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { ArrowLeft, ArrowRight, ArrowUpRight, Route } from "lucide-react";
 import { walkthroughSteps } from "@/lib/agent-protocol";
-import { stepGuide } from "@/lib/guidance";
+import { implementationTip } from "@/lib/guidance";
 import { routeTitle, setupGuide } from "@/lib/route-plan";
 import type { Revision } from "./BriefCanvas";
 
@@ -23,10 +23,7 @@ export function ChatGuide({
   if (report.missing.includes("manual-step")) return null;
   const title = routeTitle(source);
   const guide = setupGuide(title, source);
-  const actions = walkthroughSteps(report).map((text) => {
-    const item = report.doThis.find((idea) => idea.action === text);
-    return { text, tip: item && report.intent !== "create" ? item.example || item.why : stepGuide(text).tip };
-  });
+  const actions = walkthroughSteps(report).map((text) => ({ text, tip: implementationTip(report, text) }));
   if (!actions.length) return null;
   const last = page > actions.length;
   const current = actions[Math.max(0, page - 1)];
@@ -48,15 +45,12 @@ export function ChatGuide({
         {last ? (
           <>
             <h3>Test it on one real example</h3>
-            <p>Check the result against your goal. Tell me what went wrong or what you’d like to change.</p>
-            {title !== "Your workflow" && (
-              <>
-                <p>Optional setup · {guide.action}</p>
-                <a href={guide.url} target="_blank" rel="noreferrer">
-                  {guide.tool} guide <ArrowUpRight />
-                </a>
-              </>
-            )}
+            <p>
+              {guide?.check ||
+                report.buildPlan?.tests[0] ||
+                "Check the result against your goal. Tell me what went wrong or what you’d like to change."}
+            </p>
+            {guide && <p>{guide.action}</p>}
           </>
         ) : (
           <>
@@ -66,6 +60,18 @@ export function ChatGuide({
           </>
         )}
       </div>
+      {guide && (
+        <div className="guide-links">
+          <a href={guide.url} target="_blank" rel="noreferrer">
+            {guide.tool} guide <ArrowUpRight />
+          </a>
+          {guide.related && (
+            <a href={guide.related.url} target="_blank" rel="noreferrer">
+              {guide.related.label} <ArrowUpRight />
+            </a>
+          )}
+        </div>
+      )}
       <div className="guide-actions">
         {page > 0 && (
           <button className="control icon-only" aria-label="Previous step" onClick={() => setPage(page - 1)}>

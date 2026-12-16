@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { composeDraft, matchingFix, stepGuide, writingTip } from "../lib/guidance.ts";
+import { implementationTip, composeDraft, matchingFix, stepGuide, writingTip } from "../lib/guidance.ts";
 import { routeTitle, setupGuide } from "../lib/route-plan.ts";
-import { WORKFLOW_STARTERS, splitAgentOutput } from "../lib/agent-protocol.ts";
+import { assistantText, parseReportJson, WORKFLOW_STARTERS, splitAgentOutput } from "../lib/agent-protocol.ts";
 import { buildDemoReply } from "../lib/demo-agent.ts";
 
 test("guided drafts preserve the trigger, middle and outcome in order", () => {
@@ -39,4 +39,31 @@ test("official setup links follow the workflow and cannot include user content",
   assert.doesNotMatch(guide.url, /secret/);
   assert.equal(setupGuide("Meeting follow-up").tool, "Google Calendar");
   assert.equal(setupGuide("Study routine").tool, "Anki");
+});
+
+test("official links match off-template tasks and ignore pasted destinations", () => {
+  for (const [task, path] of [
+    ["Label order confirmations in Gmail", "mail/answer/6579"],
+    ["Store Google Forms responses in Google Sheets", "docs/answer/2917686"],
+    ["Create a monthly reminder in Google Calendar", "calendar/answer/37115"],
+  ]) {
+    const input = task + " https://example.invalid/never-use";
+    const guide = setupGuide(routeTitle(input), input);
+    assert.equal(guide.url, "https://support.google.com/" + path + "?hl=en");
+    assert.ok(guide.check);
+  }
+  assert.equal(new URL(setupGuide(routeTitle("Trello card template with checklist")).url).host, "support.atlassian.com");
+  assert.equal(setupGuide(routeTitle("organize a neighborhood cleanup")), null);
+  assert.equal(assistantText("See [instructions](https://example.invalid)"), "See instructions");
+});
+
+test("implementation tips stay with a step when reordered and reject misaligned arrays", () => {
+  const input = {steps:["Triage"], proposedSteps:["Review","Route"], stepTips:["Check the sender","Pick an owner"]};
+  const report = parseReportJson(JSON.stringify(input));
+  assert.equal(implementationTip(report,"Route"),"Pick an owner");
+  assert.equal(implementationTip(report,"Edited"),stepGuide("Edited").tip);
+  for(const tips of [["Only one"],[null,"wrong"],["","wrong"]]){
+    const bad = parseReportJson(JSON.stringify({...input,stepTips:tips}));
+    assert.equal(implementationTip(bad,"Route"),stepGuide("Route").tip);
+  }
 });

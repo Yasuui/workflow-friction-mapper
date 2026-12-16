@@ -29,7 +29,7 @@ import {
   Wrench,
 } from "lucide-react";
 import { stepCaption, type AgentReport } from "@/lib/agent-protocol";
-import { matchingFix, stepGuide } from "@/lib/guidance";
+import { matchingFix, stepGuide, implementationTip } from "@/lib/guidance";
 import {
   addIdea,
   type WorkingPlan,
@@ -108,6 +108,8 @@ export function RouteMap({
   const adding = panel === "add";
   const issue = report.intent === "create" ? "" : stepCaption(report, current.text);
   const prompt = stepGuide(current.text);
+  const detail = implementationTip(report, current.text);
+
   const original = initialRoute(report);
   const changed = steps.some((step, i) => step.text !== original[i]?.text) || steps.length !== original.length;
   const fix =
@@ -118,7 +120,10 @@ export function RouteMap({
         )
       : undefined;
   const suggestion = fix && !steps.some((step) => step.text === fix) ? fix : null;
-  const table = prompt.template.includes("\t") ? prompt.template.split("\n").map((row) => row.split("\t")) : null;
+  const specific = detail !== prompt.tip && detail !== suggestion;
+  const context = suggestion || (issue && !changed ? issue : specific ? null : detail);
+  const table =
+    !specific && prompt.template.includes("\t") ? prompt.template.split("\n").map((row) => row.split("\t")) : null;
 
   function show(value: Panel) {
     notify("");
@@ -343,7 +348,7 @@ export function RouteMap({
             </div>
             <div className="step-body" key={selected} aria-live="polite">
               <h3>{current.text}</h3>
-              <p>{suggestion || (issue && !changed ? issue : prompt.tip)}</p>
+              {context && <p>{context}</p>}
               {suggestion && steps.length < 20 && (
                 <button type="button" className="apply-fix" onClick={() => insert(suggestion, true)}>
                   <Plus />
@@ -352,10 +357,10 @@ export function RouteMap({
               )}
               <div className="snippet">
                 <div>
-                  <strong>Try this format</strong>
-                  <button className="control quiet" onClick={() => copy(prompt.template)}>
+                  <strong>{specific ? "How to do it" : "Try this format"}</strong>
+                  <button className="control quiet" onClick={() => copy(specific ? detail : prompt.template)}>
                     <Copy />
-                    Copy template
+                    {specific ? "Copy instructions" : "Copy template"}
                   </button>
                 </div>
                 {table ? (
@@ -380,7 +385,7 @@ export function RouteMap({
                     </table>
                   </div>
                 ) : (
-                  <p>{prompt.template}</p>
+                  <p>{specific ? detail : prompt.template}</p>
                 )}
                 {!panel && copyState}
               </div>
@@ -405,10 +410,12 @@ export function RouteMap({
                   Continue <ArrowRight />
                 </button>
               )}
-              <button className="control quiet" onClick={() => show("tools")}>
-                <Wrench />
-                Setup help
-              </button>
+              {guide && (
+                <button className="control quiet" onClick={() => show("tools")}>
+                  <Wrench />
+                  Setup help
+                </button>
+              )}
             </div>
           </>
         )}
@@ -538,13 +545,19 @@ export function RouteMap({
               </button>
             </form>
           )}
-          {panel === "tools" && (
+          {panel === "tools" && guide && (
             <>
               <h3>{guide.tool}</h3>
               <p>{guide.action}</p>
               <a className="control" href={guide.url} target="_blank" rel="noreferrer">
                 {guide.tool} guide <ArrowUpRight />
               </a>
+              {guide.related && (
+                <a className="control" href={guide.related.url} target="_blank" rel="noreferrer">
+                  {guide.related.label} <ArrowUpRight />
+                </a>
+              )}
+              {guide.check && <p>{guide.check}</p>}
             </>
           )}
           {panel === "save" && (

@@ -1,4 +1,4 @@
-import type { WorkflowIntent } from "./agent-protocol.ts";
+import type { WorkflowIntent, AgentReport } from "./agent-protocol.ts";
 
 export function writingTip(text: string, intent: WorkflowIntent) {
   if (!text.trim())
@@ -109,4 +109,14 @@ export function matchingFix(step: string, actions: string[]) {
   const score = (action: string) =>
     (action.toLowerCase().match(/[a-z]{4,}/g) ?? []).filter((word) => tokens.has(word)).length;
   return actions.filter((action) => score(action) > 0).sort((a, b) => score(b) - score(a))[0];
+}
+
+/** Keep the tip attached to the original action even when the checklist is reordered. */
+export function implementationTip(report: AgentReport, text: string) {
+  const index = report.proposedSteps.indexOf(text);
+  const detail = report.stepTips?.[index];
+  if (detail && detail !== text) return detail;
+  const item = report.doThis.find(idea => idea.action === text);
+  if (item && report.intent !== "create") return item.example || item.why;
+  return stepGuide(text).tip;
 }
