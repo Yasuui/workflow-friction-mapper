@@ -6,11 +6,16 @@ Workflow Friction Mapper is a chat agent that reads the workflow you share in or
 
 1. You paste a process, tap a starter, or attach a file in the chat.
 2. That message (and parsed attachment text) is posted to /api/optimize.
-3. Demo mode (no OPENAI_API_KEY): a local streamed brief is generated on the server from what you shared. It does not call a model provider.
-4. Live mode (key present): the same payload is sent to OpenAI (gpt-5-mini by default) so the agent can read it.
+3. Demo mode (no configured provider): a local streamed brief is generated on the server from what you shared. It does not call a model provider.
+4. Live mode (key present): the same payload is sent to the configured model provider so the agent can read it.
+   In the optional Gemini trial, Google processes these messages. Free-tier data may be used to improve Google products. Use fictional examples only. See [Google’s pricing and data-use table](https://ai.google.dev/gemini-api/docs/pricing).
 5. Copy and download (Markdown/PDF) run in the browser.
 6. Refreshing or starting a new chat clears the thread from memory.
 7. A small set of cookieless, anonymous product events may be sent to PostHog.
+
+## Sharing and referrals
+
+Checklist edits stay in this open brief. The booking and referral links point to Cal.com with fixed campaign tags only. Copying a referral link does not send a message. Opening it takes you to Cal.com, where you choose whether to share your contact details. Optional analytics count booking clicks and referral copies, not completed bookings. Setup guides open external sites without workflow details.
 
 ## Anonymous product analytics
 
@@ -23,6 +28,10 @@ Only explicit product events are recorded (view, starter selected, analysis comp
 No names or email addresses are collected. The analytics payload excludes workflow descriptions, steps, report text, exact minutes, frequency, names, free-text feedback, and session replay.
 
 The public host and, in live mode, the model provider process the chat content required to answer you. PostHog does not receive that content.
+
+## Official documentation
+
+In live mode the server can request up to two public help articles from the approved catalog. Publishers receive ordinary server requests for fixed URLs. The app does not attach the conversation, files, identifiers or model credentials. The requested page can indicate the general topic. Public article text is cached in server memory for up to an hour. Short excerpts are sent with the request to the model. Opening a source link visits the publisher directly in your browser.
 
 ## Responsible use
 

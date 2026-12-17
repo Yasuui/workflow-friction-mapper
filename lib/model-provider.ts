@@ -24,13 +24,16 @@ export type LiveConfig =
 type Env = Record<string, string | undefined>;
 
 export function liveConfig(env: Env = process.env): LiveConfig {
-  const baseURL = env.LLM_BASE_URL?.trim();
-  const compatibleKey = env.LLM_API_KEY?.trim();
+  // A missing trial key must never route test traffic to a paid fallback.
+  const trial = env.MAPPER_GEMINI_TRIAL === "1";
+  if (trial && !env.GEMINI_API_KEY?.trim()) return { mode: "demo" };
+  const baseURL = trial ? "https://generativelanguage.googleapis.com/v1beta/openai/" : env.LLM_BASE_URL?.trim();
+  const compatibleKey = (trial ? env.GEMINI_API_KEY : env.LLM_API_KEY)?.trim();
 
   if (baseURL && compatibleKey) {
-    const primary = env.MODEL?.trim();
+    const primary = trial ? "gemini-3.1-flash-lite" : env.MODEL?.trim();
     if (!primary) return { mode: "demo" };
-    const models = unique([primary, env.FALLBACK_MODEL?.trim()]);
+    const models = trial ? [primary] : unique([primary, env.FALLBACK_MODEL?.trim()]);
     const provider = providerName(baseURL);
     return {
       mode: "live",

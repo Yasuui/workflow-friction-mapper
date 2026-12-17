@@ -14,6 +14,7 @@ export const PRODUCT_EVENTS = [
   "analysis_reset",
   "feedback_submitted",
   "contact_clicked",
+  "referral_copied",
 ] as const;
 
 type ProductEvent = (typeof PRODUCT_EVENTS)[number];
@@ -41,6 +42,7 @@ type SafeProperties = {
     feedback_reason: FeedbackReason;
   };
   "contact_clicked": { destination: "linkedin" | "github" | "calcom" };
+  "referral_copied": { destination: "calcom" };
 };
 
 export type PrimaryOpportunity = "named" | "none";

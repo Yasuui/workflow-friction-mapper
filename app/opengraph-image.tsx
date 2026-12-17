@@ -7,11 +7,12 @@ export const contentType = "image/png";
 function SocialMark() {
   return (
     <svg width="96" height="96" viewBox="0 0 64 64" aria-hidden="true">
-      <rect width="64" height="64" rx="18" fill="#151515" />
-      <path d="M15 18h12c8 0 12 5 12 13v3c0 8 4 12 12 12" fill="none" stroke="#f5f4ef" strokeWidth="7" strokeLinecap="round" />
-      <circle cx="15" cy="18" r="5" fill="#4d7eff" />
-      <circle cx="39" cy="32" r="5" fill="#4d7eff" />
-      <circle cx="51" cy="46" r="5" fill="#4d7eff" />
+      <rect width="64" height="64" rx="18" fill="#ffb783" />
+      <g transform="translate(8 8) scale(1.5)"><path d="M5 25V8l11 12L27 8v17" fill="none" stroke="#162226" strokeWidth="3.6" strokeLinecap="round" strokeLinejoin="round"/>
+      <circle cx="5" cy="8" r="3.25" fill="#162226"/>
+      <circle cx="16" cy="20" r="3.25" fill="#162226"/>
+      <circle cx="27" cy="8" r="3.25" fill="#162226"/>
+    </g>
     </svg>
   );
 }

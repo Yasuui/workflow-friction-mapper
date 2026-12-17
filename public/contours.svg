@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 800" fill="none" stroke="#678a83" stroke-width="1">
+  <defs>
+    <path id="line" d="M-40 750C84 695 225 782 256 612S420 486 387 342 175 296 181 178 324 17 260-124"/>
+    <g id="group"><use href="#line"/><use href="#line" transform="translate(-17 -12)"/><use href="#line" transform="translate(-34 -25)"/><use href="#line" transform="translate(-51 -39)"/><use href="#line" transform="translate(-68 -54)"/></g>
+    <g id="bank" opacity=".42"><use href="#group"/><use href="#group" transform="translate(-85 -69)"/><use href="#group" transform="translate(-170 -138)"/><use href="#group" transform="translate(-255 -207)"/><use href="#group" transform="translate(-340 -276)"/></g>
+  </defs>
+  <use href="#bank"/><use href="#bank" transform="translate(1600 800) rotate(180)"/>
+</svg>

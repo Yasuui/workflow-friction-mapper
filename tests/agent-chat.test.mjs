@@ -4,6 +4,7 @@ import test from "node:test";
 
 import {
   AGENT_GREETING,
+  assistantText, walkthroughSteps,
   BRIEF_MARKDOWN_FILENAME,
   BRIEF_PDF_FILENAME,
   WORKFLOW_STARTERS,
@@ -19,7 +20,7 @@ import { analyzeWorkflow, extractSteps } from "../lib/workflow-analysis.ts";
 
 test("landing greeting explains how to use the agent", () => {
   assert.match(AGENT_GREETING, /attach a SOP|describe the job|paste the steps/i);
-  assert.match(AGENT_GREETING, /inventing numbers/i);
+  assert.match(AGENT_GREETING, /checklist/i);
   assert.doesNotMatch(AGENT_GREETING, /\d+\s*hours/);
 });
 
@@ -169,10 +170,10 @@ test("kind prefixes are stripped before display", () => {
   assert.equal(stripKindPrefix("Manual review"), "Manual review");
 });
 
-test("demo spoken reply stays short and points to the canvas", async () => {
+test("demo spoken reply stays short and self-contained", async () => {
   const source = await readFile(new URL("../lib/demo-agent.ts", import.meta.url), "utf8");
   assert.doesNotMatch(source, /on the right/);
-  assert.match(source, /in the brief/);
+  assert.doesNotMatch(source, /The brief is ready/);
   assert.match(source, /lowerFirst/);
   assert.doesNotMatch(source, /const spoken = question/);
   const fenced = "The main friction is manual data cleanup. I’ve mapped it in the brief.\n\n```workflow-report\n{\"summary\":\"Longer brief for the download.\",\"steps\":[\"Export\"],\"friction\":[],\"bottlenecks\":[],\"opportunities\":[],\"firstMove\":\"Ship a checklist.\",\"assumptions\":[],\"missing\":[],\"question\":null,\"hours\":{\"annualManual\":260,\"basis\":\"30 minutes × 10 runs/week × 52\",\"kind\":\"fact\"}}\n```";
@@ -193,11 +194,11 @@ test("demo Excel brief includes meaning and a worked automation example", () => 
   assert.ok(report.automations.some((item) => item.example && item.example.length > 10));
   assert.match(report.automations.map((item) => `${item.title} ${item.example}`).join(" "), /Status|Missing:|Request ID/);
   assert.match(reportToMarkdown(report), /What this is telling you/);
-  assert.match(prose, /in the brief/);
+  assert.match(prose, /single example/);
   assert.doesNotMatch(prose, /on the right/);
 });
 
-test("chat keeps the brief on a persistent canvas instead of in the thread", async () => {
+test("chat offers an inline guide and optional workflow view", async () => {
   const chat = await readFile(new URL("../components/WorkflowChat.tsx", import.meta.url), "utf8");
   const face = await readFile(new URL("../components/MapperFace.tsx", import.meta.url), "utf8");
   const sticker = await readFile(new URL("../components/StickerAgent.tsx", import.meta.url), "utf8");
@@ -206,11 +207,12 @@ test("chat keeps the brief on a persistent canvas instead of in the thread", asy
   const attachments = await readFile(new URL("../lib/chat-attachments.ts", import.meta.url), "utf8");
   assert.match(chat, /BriefCanvas/);
   assert.match(chat, /studio-panes/);
-  assert.match(chat, /intent-card/);
-  assert.match(chat, /canvas-open/);
+  assert.doesNotMatch(chat, /intent-card/);
+  assert.match(chat, /<ChatGuide/);
+  assert.match(chat, /workflow-history/);
   assert.match(chat, /ATTACH_HINT/);
   assert.match(chat, /starter-chips/);
-  assert.match(chat, /have a workflow yet/);
+  assert.match(chat, /Browse templates/);
   assert.doesNotMatch(chat, /<ReportCard/);
   assert.match(face, /viewBox="0 0 48 48"/);
   assert.match(face, /prefers-reduced-motion/);
@@ -218,25 +220,24 @@ test("chat keeps the brief on a persistent canvas instead of in the thread", asy
   assert.doesNotMatch(sticker, /🧭/);
   assert.match(card, /kind-pill/);
   assert.match(card, /What this is telling you/);
-  assert.match(card, /Automation options/);
+  assert.match(card, /More ideas/);
   assert.doesNotMatch(card, /item\.kind\}: \{item\.evidence/);
   const accept = attachments.match(/export const FILE_ACCEPT = "([^"]+)"/)?.[1] ?? "";
   assert.doesNotMatch(accept, /xlsx|docx/);
   assert.match(attachments, /are not read/);
   assert.match(attachments, /ATTACH_HINT/);
-  assert.match(css, /studio-panes\.canvas-open/);
   assert.match(css, /pointer-events:\s*none/);
-  assert.match(css, /:has\(\.canvas-open\) \.app-footer/);
 });
 
-test("brief overlay traps focus, touch targets stay 40px, and readable copy avoids --faint", async () => {
+test("inline workspace keeps the composer available and uses native dialogs for secondary tasks", async () => {
   const chat = await readFile(new URL("../components/WorkflowChat.tsx", import.meta.url), "utf8");
   const canvas = await readFile(new URL("../components/BriefCanvas.tsx", import.meta.url), "utf8");
+  const sheet = await readFile(new URL("../components/Sheet.tsx", import.meta.url), "utf8");
   const css = await readFile(new URL("../app/globals.css", import.meta.url), "utf8");
-  assert.match(chat, /<header className="app-chrome" inert=\{canvasModal\}>/);
-  assert.match(chat, /className="conversation"[^>]*inert=\{canvasModal\}/);
-  assert.match(chat, /Drafting the brief/);
-  assert.match(canvas, /aria-modal=\{modal \|\| undefined\}/);
+  assert.doesNotMatch(chat, /canvasModal|setCanvasOpen/);
+  assert.match(chat, /Building your plan/);
+  assert.doesNotMatch(canvas, /aria-modal/);
+  assert.match(sheet, /showModal/);
   assert.match(css, /@media \(pointer:coarse\), \(max-width:640px\) \{[^}]*min-height:40px/);
   for (const rule of ["composer-meta", "app-footer", "quiet-example", "evidence-step", "segmented button span"]) {
     const body = css.match(new RegExp(`\\.${rule.replace(" ", "\\s+")} \\{([^}]*)\\}`))?.[1] ?? "";
@@ -309,4 +310,42 @@ test("sample build plan remains explicit about missing details and exports its s
   for (const section of ["Automation build plan (proposed)", "Human review", "Failure handling", "Test before launch"]) {
     assert.ok(markdown.includes(section));
   }
+});
+
+test("starter goals produce distinct checklists that carry through to the build plan", async () => {
+  const { IDEA_STARTERS } = await import("../lib/agent-protocol.ts");
+  const expected = [/kickoff/, /practice questions/, /reader/];
+  for (const [index, { prompt }] of IDEA_STARTERS.entries()) {
+    const { report } = splitAgentOutput(buildDemoReply(prompt, "create"), prompt);
+    assert.match(report.firstMove, expected[index]);
+    assert.equal(report.question, null);
+    assert.ok(report.proposedSteps.length >= 4);
+    assert.equal(report.buildPlan.steps.length, report.proposedSteps.length);
+    report.proposedSteps.forEach((step, i) => assert.ok(report.buildPlan.steps[i].endsWith(step)));
+  }
+});
+
+test("a suggested pattern keeps explicit recipients and timing in the plan", () => {
+  const goal = "Create a newsletter workflow that sends a draft to Alice every Friday at 9 AM";
+  const { report } = splitAgentOutput(buildDemoReply(goal, "create"), goal);
+  assert.ok(report.proposedSteps.some((step) => step.includes(goal)));
+  assert.ok(report.buildPlan.steps.some((step) => step.includes(goal)));
+  assert.deepEqual(report.automations, []);
+});
+
+test("asking about one action keeps the conversation on the existing version", () => {
+  const input = WORKFLOW_STARTERS[0].prompt;
+  const reply = splitAgentOutput(buildDemoReply(input + "\n\nExplain step 1", "diagnose"));
+  assert.equal(reply.report, null);
+  assert.match(reply.prose, /Status/);
+  assert.match(reply.prose, /COUNTIF/);
+  assert.equal(splitAgentOutput(buildDemoReply(input+"\n\nExplain step 99","diagnose")).report,null);
+  assert.ok(splitAgentOutput(buildDemoReply(input+"\n\nCorrection: 30 minutes, 4 times a week.","diagnose")).report);
+});
+
+test("walkthrough numbering follows the proposed plan and preserves the rules guide", () => {
+  const {report} = splitAgentOutput(buildDemoReply(WORKFLOW_STARTERS[0].prompt, "diagnose"));
+  assert.equal(walkthroughSteps(report)[0],report.doThis[0].action);
+  assert.deepEqual(walkthroughSteps({...report, proposedSteps:["Validate before export","Review exceptions"]}),["Validate before export","Review exceptions"]);
+  assert.equal(assistantText("### Setup\n* **Check:** use `=COUNTIF(A:A,A2)>1`"),"Setup\n• Check: use =COUNTIF(A:A,A2)>1");
 });

@@ -30,38 +30,44 @@ Teams often automate a process before they understand it. This agent is the firs
 
 ## How it works
 
-1. **Land in chat.** The agent greets you. Paste a process, attach a SOP/notes file, or tap a starter.
+1. **Start a conversation.** Describe a goal or bottleneck, or choose a fictional sample from Browse templates.
 2. **Read what you share.** Text, Markdown, CSV, JSON, and PDF text go to the optimizer. Images go to the live model when a key is present.
-3. **Get a brief in the thread.** Spoken summary plus a structured report card. Claims are facts from your material or labeled inferences — no invented hours or tools.
+3. **Try the first action.** Walk me through it shows one example at a time. View workflow opens that version’s editable checklist. Back to chat returns to the conversation for questions and corrections. Claims are facts from your material or labeled inferences — no invented hours or tools.
 4. **Take it with you.** Copy, download Markdown (`workflow-optimization-brief.md`), PDF (`workflow-optimization-brief.pdf`), or an inert **n8n workflow scaffold** (`workflow-scaffold.n8n.json`): one placeholder node per plan step, named by what it does, with notes for review, failure handling and launch tests. Example: [`docs/n8n/example-data-review.n8n.json`](docs/n8n/example-data-review.n8n.json).
 
 Without a model key the UI runs in **demo mode** (the rule-based agent, grounded in what you typed). With `OPENAI_API_KEY`, `/api/optimize` uses **gpt-5-mini** (`MODEL`, fallback `gpt-4.1-mini`). Set `LLM_BASE_URL`, `LLM_API_KEY` and `MODEL` to use any OpenAI-compatible endpoint instead, including free and low-cost models. See [`.env.example`](.env.example) and [`lib/model-provider.ts`](lib/model-provider.ts).
 
 The tool does not replace process owners, security review, or measured validation.
 
+## Official documentation
+
+Live requests match named products and tasks against the [approved article catalog](lib/doc-catalog.ts). A single generation uses at most two articles and 3,600 excerpt characters total. There is no search subscription or separate model call. The existing provider retry policy and usage limits still apply. Model tokens and hosting bandwidth can cost money outside free allowances.
+
+The server fetches fixed HTTPS destinations without redirects. It limits each response to 2.5 MB and four seconds. Only the public article text is cached, for one hour per warm instance. Failed reads are retried after one minute. The source panel lists retrieval times for successful lookups and flags partial or unavailable documentation. These times do not indicate when the publisher edited a page. Sources inform the response but do not guarantee every generated detail. Rules mode keeps static setup guides.
+
+To extend coverage, add a task, product match, canonical URL, page-title check and article selector in the catalog. Use an official page that renders without JavaScript. Test redirects, blocked articles and unrelated tasks before relying on a new match.
+
 ## Product views
 
-### One-step workflow input
+![Chat walkthrough](docs/screenshots/chat-390.jpg)
 
-![One-step workflow input](docs/screenshots/landing.png)
+![Interactive workflow map](docs/screenshots/planner-1440.jpg)
 
-### Transparent KPI report
+[Checklist detail](docs/screenshots/checklist.jpg)
 
-![Transparent KPI report](docs/screenshots/report.png)
+![Booking and referrals](docs/screenshots/lookout.jpg)
 
-### Prioritized fixes and safer first move
+Choose **View workflow** for the optional map. Select a step for a practical template, or open **Setup help** for an optional tool and official guide. Marking a step done advances to the next unfinished step. The checklist can be copied or imported into Notion as Markdown. The original assessment and its PDF, Markdown and n8n exports stay unchanged. Checklist edits stay in this tab and are excluded from follow-up messages. Save before refreshing or starting a new analysis.
 
-![Prioritized workflow fixes](docs/screenshots/fixes.png)
+The booking and referral buttons use separate campaign tags on Yonis’s Cal.com link. When analytics is configured, count `contact_clicked` for `calcom` and `referral_copied` separately. Neither event confirms a booked call. No workflow or identifying detail is placed in the URL.
 
-### Direct contact and source actions
-
-![Contact and source actions](docs/screenshots/contact.png)
+[Tablet](docs/screenshots/planner-834.jpg) · [Phone](docs/screenshots/planner-390.jpg)
 
 ## What is and is not collected
 
 - No account
 - Chat messages and attachments are sent to `/api/optimize` so the agent can read them
-- In live mode that content is sent to the model provider (OpenAI)
+- In live mode that content is sent to the configured model provider
 - Cookieless, explicit-event-only product analytics; no autocapture or session replay
 - Workflow text is never sent to PostHog
 
@@ -87,7 +93,22 @@ npm install
 npm run dev
 ```
 
-Open `http://localhost:3000`. Demo mode works with no API key. To use the live model later, copy `.env.example` to `.env.local` and set `OPENAI_API_KEY` and `MODEL=gpt-5-mini`.
+Open `http://localhost:3000`. Demo mode works with no API key.
+
+### Free-tier Gemini trial
+
+Use a dedicated **Mapper Gemini Trial** 1Password Environment with `GEMINI_API_KEY` from a Google project on the [free tier](https://ai.google.dev/gemini-api/docs/pricing) with billing disabled. Use sample content only. Google may use free-tier submissions to improve products. For local testing run `MAPPER_GEMINI_TRIAL=1 op run --environment <id> -- npm run dev`. The flag pins Gemini 3.1 Flash-Lite through [Google’s compatibility endpoint](https://ai.google.dev/gemini-api/docs/openai). No key means rules even if another provider is configured. The flag cannot verify account billing. Stop the server and omit the flag to return to normal provider selection.
+
+Choose **Browse templates** to run one of seven samples. Ask “Explain step 1” or send a correction. Escape returns from the map to chat. The sample, chat and attachment contents go to the provider in live mode. Only use synthetic examples in this trial.
+
+### Alternative gateway
+
+For an optional low-cost trial, use [Gemini 3.1 Flash-Lite](https://vercel.com/ai-gateway/models/google/gemini-3.1-flash-lite) through [Vercel AI Gateway](https://vercel.com/docs/ai-gateway/sdks-and-apis). Supply these server-side settings in a dedicated 1Password Environment for the preview.
+
+- Set `LLM_BASE_URL=https://ai-gateway.vercel.sh/v1` and `MODEL=google/gemini-3.1-flash-lite`.
+- Inject a project-scoped Gateway key as `LLM_API_KEY` at runtime. Leave `FALLBACK_MODEL` and `OPENAI_API_KEY` unset. Use `op run --environment <id> -- npm run dev` locally.
+- Verify available free credit and disable paid usage before testing. The in-memory daily limit applies per function instance and cannot enforce a global budget.
+- Use fictional inputs only. Test all three goals, an unsupported request, a provider failure and a duplicate. Check that the proposal matches constraints, quotes its source accurately, invents no numbers and exports the proposed steps. Confirm fallback to rules when the key is absent. Review provider retention and add durable rate limits before public access.
 
 ## Verify
 
@@ -130,7 +151,7 @@ Copy / workflow-optimization-brief.md / .pdf
 Design choices worth knowing:
 
 - **Facts vs inferences is a data field, not wording.** Every evidence item carries `kind: "fact" | "inference"`, so the UI, the Markdown and the PDF can't drift apart.
-- **Hours come from code, not the model.** Annual hours are computed from the user's own numbers and passed to the model as a fact; the prompt forbids inventing them. The parser does not yet reject a figure the model makes up anyway. That check belongs in the live-model eval set.
+- **Hours come from code, not the model.** Annual hours are computed from the user's own numbers and passed to the model as a fact; the prompt forbids inventing them. The report recomputes its workload field from the input. Free-form model prose still needs review.
 - **The browser history is untrusted.** The server rebuilds each message from an allowlist instead of forwarding the client's payload.
 
 Core stack: Next.js, React, TypeScript, Vercel AI SDK, Tailwind CSS, and Vercel.

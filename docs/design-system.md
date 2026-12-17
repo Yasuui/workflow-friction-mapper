@@ -1,62 +1,26 @@
 # Mapper design system
 
-One job per screen: get a workflow in, get a plan out. Every rule below exists to keep attention on that path.
+## First use
 
-## Principles
+Start with one message field and an optional template chooser. Infer the goal from the message. Keep the user in chat and show a single action with an optional walkthrough. A question about a step can receive a plain reply without producing a new workflow. This follows [NN/g’s research on contextual help](https://www.nngroup.com/articles/onboarding-tutorials/).
 
-1. **One primary action per view.** Empty state: describe the workflow. Brief: the recommended move. Everything else is secondary in weight, colour or position.
-2. **Honesty is visible.** Facts, assumptions and "Needs confirmation" are styled differently, never by wording alone. A reader should spot what to verify without reading every line.
-3. **Calm by default, signal on purpose.** Neutral surfaces. Accent blue means "act here or this is sourced". Warm orange means "friction or unconfirmed". Nothing else gets colour.
-4. **Small screens get less, not smaller.** Labels collapse (`New analysis` → `+`), secondary hints hide, the footer leaves during a conversation. Touch targets never drop below 40px (44px on coarse pointers).
+## Reading and acting
 
-## Tokens (`app/globals.css`)
+Show the assessment and one active step. On wide screens the step list runs above it. At 850px and below, Choose a step opens the same list on demand. Use real examples, mark suggestions as optional and never present a link generated from user text as an official source. External links must be fixed first-party URLs. Switch ideas, build details and evidence in place. View workflow opens the selected revision. Back to chat or Escape restores the conversation. Keep checklists attached to their revisions for this session. Keep exports in a dialog per [progressive disclosure](https://www.nngroup.com/articles/progressive-disclosure/).
 
-| Group | Tokens | Use |
-| --- | --- | --- |
-| Surface | `--bg` `--surface` `--surface-2` `--surface-3` | Page, cards, wells, pressed states |
-| Text | `--ink` `--ink-2` `--muted` | Headings, body, secondary. `--faint` is decoration only: it fails AA for text |
-| Lines | `--line` `--line-strong` | Dividers, outlines. Prefer shadow-rings (`--shadow-sm`) over borders on cards |
-| Accent | `--accent` `--accent-soft` `--accent-text` | Primary action, selection, facts, human review |
-| Signal | `--friction` `--friction-soft` | Friction steps, "Needs confirmation" |
-| Danger | `--danger` | Errors only |
-| Depth | `--shadow-sm` `--shadow-md` `--shadow-lg` | Resting card, hover/selected, floating overlay |
-| Radius | `--r-sm 8` `--r-md 12` `--r-lg 16` `--r-xl 20` | Controls, chips, cards, sheets |
-| Space | `--s-1 4` … `--s-10 40` | 4px grid. Section gap 36, card padding 16 to 20, inline gap 8 to 12 |
-| Type | `--t-xs 11.5` `--t-sm 12.5` `--t-md 14` `--t-lg 16` `--t-xl 30` | Meta, labels, body, composer, hero |
-| Motion | `--ease` | `cubic-bezier(.2,.8,.2,1)`, 150 to 450ms. All motion is off under `prefers-reduced-motion` |
+## Visual language
 
-Light and dark are one set of names with two values; components never branch on theme.
+Use the shared application tokens and controls in `app/route.css`. The page is charcoal, the list is recessed and the active step sits on a raised cool-gray surface. Apricot marks the primary action and selection. Mint and a checkmark indicate completion. Text and shapes must still be readable without color. See [Spectrum color roles](https://spectrum.adobe.com/page/color-system/).
 
-## Type
+Use self-hosted Newsreader for screen and panel titles. DM Sans handles all working text, with 13px labels, 14px controls, 15–18px text and 23–30px active tasks. Use the same spacing rhythm and restrained weight changes across surfaces, informed by [Radix typography](https://www.radix-ui.com/themes/docs/theme/typography). Use [Lucide](https://lucide.dev/) at 18px and 1.75 stroke for controls, with visible action text or accessible names.
 
-- Inter, five sizes only. Headings 600 weight with negative tracking (−.015 to −.028em); body 400 at 1.5 to 1.6 line height.
-- Numbers in tables, counters and plan steps use `font-variant-numeric: tabular-nums`.
-- Heading order inside the brief: `h2` brief title → `h3` section → `h4` plan row.
+## Interaction and verification
 
-## Components
+- Use 44px controls, visible focus, keyboard activation and text alongside icons.
+- Use native modal dialogs with a close button, Escape and focus return. Escape dismisses the innermost panel first. See the [WAI dialog pattern](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/).
+- Follow [Carbon motion guidance](https://carbondesignsystem.com/elements/motion/overview/). Highlight controls in 160ms. Switch active steps in 220ms. Center short tasks in a dialog on desktop and anchor them to the bottom on phones. Closing immediately removes it, even mid-animation. Disable transitions and entrance effects for reduced motion.
+- Verify desktop, tablet and phone widths. Test drafting, editing, source and booking links, copy failure, step completion, restart and Escape. Verify exports clearly distinguish the original report from the edited checklist.
 
-| Component | Rule |
-| --- | --- |
-| Intent card | Radio + title (+ subtitle at ≥640px). Selected = accent ring, not fill |
-| Starter chip | Neutral pill, sends immediately. Never more than four |
-| Composer | Single pill, grows to 200px. Placeholder is one line and ellipsises |
-| Brief chip | The thread's link to the canvas. Same title as the brief header (`briefKicker`) |
-| Brief tabs | Overview → Build plan → Actions → Workflow → Evidence. Scroll-spy, counts in a neutral badge |
-| Recommended move | The only card with an accent edge. Always first in Overview |
-| Plan row | Number, label, detail. Detail tags: `needs-tag` (warm) for missing facts, `kind-tag` (neutral) for Fetch / Validate / Route / Notify / Write, accent for Human review |
-| Kind pill | Fact (accent) vs Assumption (warm). The data field drives it, never the copy |
-| Export bar | Copy, .md, .pdf, n8n. Icon + short label, one segmented well |
+## Workflow map
 
-## Layout
-
-- **≥1024px:** two panes, conversation 40% (min 400px) and canvas 60%. Brief content caps at 820px.
-- **640 to 1023px:** single pane; the brief is a full-screen sheet with focus trapped and the page behind it `inert`.
-- **<640px:** header shows mark, engine dot and icon buttons only; composer hint is one line; footer hides once a conversation starts.
-
-## Accessibility checklist
-
-- Text contrast AA in both themes (`--muted` is the floor).
-- Every icon-only control has an accessible name; collapsed labels use the visually-hidden pattern, not `display:none`.
-- Overlay: `role="dialog"`, `aria-modal`, Escape closes, focus returns to the composer.
-- Live regions: the thread is `role="log"`; copy status and feedback thanks announce politely.
-- `/` focuses the composer; `Enter` sends, `Shift+Enter` adds a line.
+The Mapper M connects three waypoints. Each process step pairs a symbol with a sequence number and action label. On small screens swipe the connected strip or use keyboard navigation. Compare shows the original steps beside the working checklist when they differ. Applying a suggestion changes only that version’s checklist. Chat history and original report exports remain unchanged.

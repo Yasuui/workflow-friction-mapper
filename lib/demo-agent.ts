@@ -1,4 +1,5 @@
 import type { UIMessage } from "ai";
+import { stepGuide } from "./guidance.ts";
 import { extractSteps } from "./workflow-analysis.ts";
 import { extractFacts } from "./workflow-intake.ts";
 import { STEP_KIND_LABEL, classifyStep } from "./n8n-export.ts";
@@ -70,7 +71,7 @@ export function readMaterialIntent(messages: UIMessage[], fallback?: unknown): W
 export function buildDemoReply(material: string, intentHint?: WorkflowIntent | null): string {
   const token = parseIntentToken(material);
   const text = stripIntentToken(material);
-  if (text.length < 24) {
+  if (text.length < 24 && !((intentHint ?? token) === "create" && text.length >= 8)) {
     if ((intentHint ?? token) === "create") {
       return "I can draft a new workflow once I have the job, what kicks it off, and who touches it after you.";
     }
@@ -85,15 +86,30 @@ export function buildDemoReply(material: string, intentHint?: WorkflowIntent | n
   if (intent !== "create" && !hasSupportedSignal(affirmed)) {
     return noSupportedImprovement(text, affirmed, intent);
   }
+  // A simple request for help should not create another checklist version.
+  const turns = text.split("\n\n");
+  const help = turns.at(-1)?.trim().match(/^(?:how (?:do i|can i) (?:start|do (?:that|this)|implement (?:this|it))|(?:explain|help (?:me )?with) step (\d+)|(?:give me |show me )?an example)[?!.]*$/i);
+  if (turns.length > 1 && help) {
+    const earlier = turns.slice(0, -1).join("\n\n");
+    const input = intent === "create" ? earlier : affirmedText(earlier);
+    const items = intent === "create"
+      ? buildProposedSteps(input, extractSteps(input), intent).map(action => ({ action, example: stepGuide(action).tip }))
+      : detectDoThis(input, detectAutomations(input));
+    const item = items[Number(help[1] ?? 1) - 1];
+    if (item) return `${item.action}. ${item.example || stepGuide(item.action).tip}`;
+    return "Which action do you want to work on? Paste its wording here.";
+  }
   const steps = extractSteps(affirmed || text);
   const usableSteps = steps.length ? steps : [text.split(/[.?\n]/)[0]?.trim() || "The current process you described"];
   const facts = extractFacts(text);
   const friction = detectFriction(affirmed, usableSteps, intent);
   const bottlenecks = detectBottlenecks(affirmed, usableSteps, friction);
-  const opportunities = detectOpportunities(affirmed, usableSteps);
-  const automations = detectAutomations(affirmed);
-  const doThis = detectDoThis(affirmed, intent, automations);
+  const opportunities = intent === "create" ? [] : detectOpportunities(affirmed, usableSteps);
+  const automations = intent === "create" ? [] : detectAutomations(affirmed);
   const proposedSteps = buildProposedSteps(affirmed, usableSteps, intent);
+  const doThis = intent === "create"
+    ? [{ action: proposedSteps[0], why: "Try a small example first so you can adjust the rest of the plan.", example: proposedSteps[1] ?? "" }]
+    : detectDoThis(affirmed, automations);
   const missing: string[] = [];
   if (facts.minutesPerRun == null || facts.runsPerWeek == null) missing.push("volume");
   if (facts.sensitivity == null) missing.push("data-class");
@@ -104,19 +120,19 @@ export function buildDemoReply(material: string, intentHint?: WorkflowIntent | n
       : null;
 
   const question =
-    missing.includes("volume")
+    intent !== "create" && missing.includes("volume")
       ? "About how many minutes does one run take, and how many times does it happen in a typical week?"
       : null;
 
-  const firstMove =
+  const firstMove = intent === "create" ? proposedSteps[0] :
     doThis[0]
       ? `${doThis[0].action}. ${doThis[0].example ? `Example: ${doThis[0].example}` : doThis[0].why}`
       : opportunities[0]
         ? `Start with ${opportunities[0].title.toLowerCase()}. Run it beside the current process and measure exceptions before expanding.`
         : `Write the ${usableSteps[0].toLowerCase()} step as a checklist with a named owner, then measure one week of exceptions.`;
 
-  const meaning = buildMeaning(affirmed, intent, friction, firstMove, proposedSteps);
-  const summary = annual
+  const meaning = buildMeaning(affirmed, intent, friction, firstMove);
+  const summary = intent === "create" ? `Try this ${proposedSteps.length}-step workflow once. Start with: ${firstMove}` : annual
     ? `This process has ${usableSteps.length} visible steps and ${friction.length} possible friction points inferred from your description. From the volume you stated, that is about ${annual} manual hours per year. First move: ${firstMove}`
     : `This process has ${usableSteps.length} visible steps and ${friction.length} possible friction points inferred from your description. I did not estimate hours because volume was not stated. First move: ${firstMove}`;
 
@@ -141,9 +157,9 @@ export function buildDemoReply(material: string, intentHint?: WorkflowIntent | n
     buildPlan: {
       trigger: `Needs confirmation: what starts “${usableSteps[0]}”?`,
       inputs: "Needs confirmation: identify the source, required fields, and data permissions.",
-      steps: usableSteps.map((step) => `${STEP_KIND_LABEL[classifyStep(step)]}: ${step}`),
-      approval: usableSteps.some((step) => classifyStep(step) === "review")
-        ? `Keep a person on: ${usableSteps.filter((step) => classifyStep(step) === "review").join("; ")}.`
+      steps: proposedSteps.map((step) => `${STEP_KIND_LABEL[classifyStep(step)]}: ${step}`),
+      approval: proposedSteps.some((step) => classifyStep(step) === "review")
+        ? `Keep a person on: ${proposedSteps.filter((step) => classifyStep(step) === "review").join("; ")}.`
         : "Needs confirmation: no approval step was described. Name who signs off before anything leaves the team.",
       failure: "Define the retry, duplicate handling, and how an owner is alerted before enabling.",
       tests: ["Run a synthetic example end to end and compare each outcome with the current process.", "Try missing input, a duplicate, and a failed step; check that no unintended action occurs."],
@@ -155,27 +171,13 @@ export function buildDemoReply(material: string, intentHint?: WorkflowIntent | n
     },
   };
 
-  const follow = bottlenecks[0] && bottlenecks[0].issue !== friction[0]?.issue
-    ? bottlenecks[0].issue
-    : friction[1]?.issue;
-  let spoken = spokenFor(intent, friction[0], follow);
-  if (question) spoken = `${spoken}\n\n${question}`;
+  const spoken = intent === "create"
+    ? "Try this on one example first. You can change the plan as you go."
+    : friction[0]
+      ? `One possible friction point is that ${lowerFirst(friction[0].issue).replace(/[.]$/, "")}. Try this change on a single example first.`
+      : "Here’s a small change you can try on your next run.";
 
   return `${spoken}\n\n\`\`\`workflow-report\n${JSON.stringify(report, null, 2)}\n\`\`\``;
-}
-
-function spokenFor(intent: WorkflowIntent, first: EvidenceItem | undefined, follow: string | undefined): string {
-  if (intent === "create") {
-    return "I’ve proposed a new workflow from the job you described. The brief is the process to stand up, plus this week’s first moves.";
-  }
-  if (intent === "diagnose") {
-    return first
-      ? `A possible break is ${lowerFirst(first.issue)}. The brief has this-week moves and a couple of automation options to check.`
-      : "I’ve mapped what’s going wrong from what you shared. The brief is ready.";
-  }
-  return first
-    ? `Possible friction: ${lowerFirst(first.issue)}${follow ? `; ${lowerFirst(follow)}` : ""}. I’ve mapped it in the brief; check these assumptions with the process owner.`
-    : "I’ve mapped the current steps and a first move from what you shared. The brief is ready.";
 }
 
 function buildMeaning(
@@ -183,15 +185,12 @@ function buildMeaning(
   intent: WorkflowIntent,
   friction: EvidenceItem[],
   firstMove: string,
-  proposedSteps: string[],
 ): string {
+  if (intent === "create") return `Try the proposed steps manually once. Check whether the last step meets your goal before automating anything.`;
   const lower = text.toLowerCase();
   if (/excel|spreadsheet|csv|row|field|duplicate/i.test(lower)) {
     if (intent === "diagnose") {
       return "Intake may be a bottleneck if rows need manual cleanup before entering the case queue. Check validation and the return path first.";
-    }
-    if (intent === "create") {
-      return "Stand up intake so complete requests go to the queue and incomplete ones bounce with a reason. Do not start with a daily cleanup ritual.";
     }
     return "This brief is telling you to stop treating Excel cleanup as the real work. Validate required fields and duplicates on the sheet, return incomplete rows with a reason, and only let complete requests into the case queue.";
   }
@@ -204,10 +203,6 @@ function buildMeaning(
   if (/onboarding|new employee|course|access/i.test(lower)) {
     return "This brief is telling you to run onboarding from one shared checklist with named owners and due dates, instead of chasing courses and access in separate threads.";
   }
-  if (intent === "create") {
-    const first = proposedSteps[0] ? lowerFirst(proposedSteps[0]) : "a single intake";
-    return `This brief is telling you to stand up a simple process that starts with ${first}, names who touches it next, and makes done visible. Take the first move this week; do not wait for a platform.`;
-  }
   if (intent === "diagnose" && friction[0]) {
     return `This brief suggests a possible break: ${lowerFirst(friction[0].issue)}. Check that step with the process owner before adding more work around it.`;
   }
@@ -216,30 +211,43 @@ function buildMeaning(
 
 function buildProposedSteps(text: string, steps: string[], intent: WorkflowIntent): string[] {
   if (intent !== "create") return steps;
-  const trigger = inferTrigger(text);
-  if (steps.length >= 4) {
-    return [
-      `Intake on ${trigger}: ${steps[0]}`,
-      ...steps.slice(1, -1),
-      `Done: ${steps[steps.length - 1]}`,
+  // Preserve explicit instructions before suggesting a pattern for a one-line goal.
+  if (steps.length >= 3) return steps;
+  const goal = steps[0];
+  const checkGoal = `Verify the result against the original request: ${goal}`;
+  if (steps.length === 1 && !/\b(no|never|without|not|avoid|only|don’t|don't)\b/i.test(text)) {
+    if (/\b(newsletter|blog post|article)\b/i.test(text)) return [
+      "Pick one reader question and outline three points",
+      "Draft the opening, one example and a next step for the reader",
+      "Check the claims, links and formatting in a private preview",
+      "Get approval for the final version before publishing",
+      checkGoal,
+    ];
+    if (/\b(study|lecture|exam|revision)\b/i.test(text)) return [
+      "Turn the last topic into five practice questions",
+      "Answer from memory with your notes closed",
+      "Check each answer and save the ones you missed",
+      "Retry missed questions before starting a new topic",
+      checkGoal,
+    ];
+    if (/\b(client|customer)\b/i.test(text) && /kickoff|onboard|signs|brief/i.test(text)) return [
+      "Create a kickoff checklist with the client’s goal, contact and deadline",
+      "Collect the brief and flag missing decisions",
+      "Confirm scope and a kickoff date with the client",
+      "Record the first deliverable, its owner and the agreed due date",
+      checkGoal,
     ];
   }
   return [
-    `Capture the work when it starts (${trigger})`,
-    "Record the job, a named owner, and what done looks like",
-    "Check required fields before anyone else is pulled in",
-    "Hand off to the next person who touches it, with the outcome expected",
-    "Track open items until done is visible",
-    "Close the work and keep a one-line record",
+    `Choose one test case for: ${goal}`,
+    "Write down the starting event and the expected result",
+    ...steps.slice(1),
+    "Run through the case once and note any missing inputs",
+    "Check the result against the goal and record what to change",
   ];
 }
 
-function inferTrigger(text: string): string {
-  const match = text.match(/\b(email|form|meeting|ticket|chat|slack|teams|spreadsheet|excel|request|queue)\b/i);
-  return match ? match[1].toLowerCase() : "the trigger you named";
-}
-
-function detectDoThis(text: string, intent: WorkflowIntent, automations: AutomationItem[]): DoThisItem[] {
+function detectDoThis(text: string, automations: AutomationItem[]): DoThisItem[] {
   const lower = text.toLowerCase();
   if (/excel|spreadsheet|csv|row|field|duplicate/i.test(lower)) {
     return [
@@ -299,20 +307,6 @@ function detectDoThis(text: string, intent: WorkflowIntent, automations: Automat
         action: "Remind the named owner before each due date",
         why: "Weekly completion checks arrive after the miss.",
         example: "Reminder: \"<task> for <name> is due <date>. Mark done or flag a blocker.\"",
-      },
-    ];
-  }
-  if (intent === "create") {
-    return [
-      {
-        action: "Write the intake as a short form or checklist",
-        why: "A new process fails first when the start is implied, not captured.",
-        example: "Fields: Request, Owner, Due date, Done looks like.",
-      },
-      {
-        action: "Name who touches it after you, and what they receive",
-        why: "Handoffs stall when the next person has to guess.",
-        example: "Handoff line: \"To: <role>. Please <action> by <date>.\"",
       },
     ];
   }
@@ -498,7 +492,7 @@ function detectBottlenecks(text: string, steps: string[], friction: EvidenceItem
     return [
       {
         step: steps.find((step) => /excel|export|row|field/i.test(step)) ?? steps[0] ?? "Intake",
-        issue: "Intake quality may set the pace for later handoffs",
+        issue: "Missing or duplicate rows can hold up the next step.",
         evidence: "Spreadsheet or row work was mentioned; whether cleanup delays later steps needs checking.",
         kind: "inference",
       },
@@ -508,7 +502,7 @@ function detectBottlenecks(text: string, steps: string[], friction: EvidenceItem
     return [
       {
         step: steps.find((step) => /monitor|status|day/i.test(step)) ?? "Monitoring",
-        issue: "Recurring status checks may limit throughput",
+        issue: "Checking every case can leave less time to resolve urgent ones.",
         evidence: "Monitoring or status checks were mentioned; whether they poll rather than use alerts needs checking.",
         kind: "inference",
       },
