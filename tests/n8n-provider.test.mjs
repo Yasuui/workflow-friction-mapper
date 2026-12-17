@@ -110,3 +110,7 @@ test("Gemini trial stays on the fixed Google model or uses rules", () => {
   assert.equal(config.attempts().length, 1);
   assert.equal(liveConfig({GEMINI_API_KEY:"fixture"}).mode, "demo");
 });
+
+test("Vercel cannot enable a local Gemini trial, even with another provider configured", () => {
+  assert.equal(liveConfig({ VERCEL: "1", MAPPER_GEMINI_TRIAL: "1", GEMINI_API_KEY: "test", OPENAI_API_KEY: "test" }).mode, "demo");
+});

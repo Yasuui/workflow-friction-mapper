@@ -2,7 +2,7 @@
 
 ![Workflow Friction Mapper — Find the friction before you automate](docs/screenshots/social-card.png)
 
-A chat agent that turns a workflow into a proposed automation plan, with friction, open questions and a first move.
+Describe a workflow, compare revisions on an interactive map and try one change with a step-by-step checklist.
 
 **[Open the live tool](https://workflow-friction-mapper.vercel.app)** · **[View the source](https://github.com/Yasuui/workflow-friction-mapper)**
 
@@ -16,13 +16,13 @@ Built by [Yonis Diriye](https://www.linkedin.com/in/yonisdiriye/).
 | --- | --- |
 | Public site | Live on Vercel, running in **demo mode** |
 | Demo agent | Deterministic: rule-based step extraction and evidence labelling, covered by tests |
-| Live model path | Built (`gpt-5-mini` via the Vercel AI SDK) but **not enabled in production** and not yet evaluated against a golden set |
+| Live model path | Gemini 3.1 Flash-Lite tested locally on synthetic examples. **Disabled in production** |
 | API boundary | Validated: roles, part types, sizes and inline attachments are checked before any parsing or model call |
 | Users | No accounts, no stored workflow data |
 
 What this is not yet: a measured product. There are no outcome metrics beyond opt-in usefulness feedback, and the live model has not been graded.
 
-The build-plan interface is under review. Before enabling a public paid model, add durable abuse and spend controls, evaluate live output against representative cases, and verify the deployed journey. The local key is not a production deployment or evidence of model quality.
+Vercel live requests require two [Firewall SDK rules](https://vercel.com/docs/vercel-firewall/vercel-waf/rate-limiting-sdk), `mapper-client` per client and `mapper-total` under a shared key. Missing rules or timeouts fall back to rules. Configure both, set a provider budget and test on a protected preview before enabling public traffic. Request limits do not cap token costs or retries. The local key is not a production deployment or evidence of model quality.
 
 ## Why it exists
 
@@ -100,6 +100,8 @@ Open `http://localhost:3000`. Demo mode works with no API key.
 Use a dedicated **Mapper Gemini Trial** 1Password Environment with `GEMINI_API_KEY` from a Google project on the [free tier](https://ai.google.dev/gemini-api/docs/pricing) with billing disabled. Use sample content only. Google may use free-tier submissions to improve products. For local testing run `MAPPER_GEMINI_TRIAL=1 op run --environment <id> -- npm run dev`. The flag pins Gemini 3.1 Flash-Lite through [Google’s compatibility endpoint](https://ai.google.dev/gemini-api/docs/openai). No key means rules even if another provider is configured. The flag cannot verify account billing. Stop the server and omit the flag to return to normal provider selection.
 
 Choose **Browse templates** to run one of seven samples. Ask “Explain step 1” or send a correction. Escape returns from the map to chat. The sample, chat and attachment contents go to the provider in live mode. Only use synthetic examples in this trial.
+
+The trial flag is disabled on Vercel. Run the local server with `-- --hostname 127.0.0.1 --port 3219` appended to the dev command, then run `node scripts/evaluate-gemini.mjs`. Three synthetic cases check intent, proposed steps, key terms and invented hours. A fallback fails the live check. Inspect plans manually for correctness.
 
 ### Alternative gateway
 

@@ -26,7 +26,7 @@ type Env = Record<string, string | undefined>;
 export function liveConfig(env: Env = process.env): LiveConfig {
   // A missing trial key must never route test traffic to a paid fallback.
   const trial = env.MAPPER_GEMINI_TRIAL === "1";
-  if (trial && !env.GEMINI_API_KEY?.trim()) return { mode: "demo" };
+  if (trial && (env.VERCEL === "1" || !env.GEMINI_API_KEY?.trim())) return { mode: "demo" };
   const baseURL = trial ? "https://generativelanguage.googleapis.com/v1beta/openai/" : env.LLM_BASE_URL?.trim();
   const compatibleKey = (trial ? env.GEMINI_API_KEY : env.LLM_API_KEY)?.trim();
 

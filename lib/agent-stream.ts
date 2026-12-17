@@ -29,6 +29,7 @@ export type AgentStreamOptions = {
   attempts: LiveAttempt[];
   system: string;
   messages: UIMessage[];
+  validateReply?: (text: string) => boolean;
   demoReply: () => Promise<string>;
   onModelError?: (label: string, error: unknown) => void;
   delayMs?: number;
@@ -101,6 +102,15 @@ async function pipeLiveAttempt(
         // Reported through the error chunk below; avoids a duplicate unhandled log.
       },
     });
+    // A partial plan cannot be recalled after the first token reaches the client.
+    if (options.validateReply) {
+      const text = await result.text;
+      if (await result.finishReason !== "stop" || !text.trim() || !options.validateReply(text)) {
+        throw new Error("Unusable plan");
+      }
+      await writeText(writer, text, { started, delayMs: 0, source: options.sourceMaterial, id: "live-text", docs: options.docs });
+      return { status: "done", started: true };
+    }
     // Hold everything until the first real token, so a model that fails early leaves nothing
     // half-written (no dangling start or text-start) before the next attempt or the demo.
     const pending: Parameters<UIMessageStreamWriter["write"]>[0][] = [];
@@ -134,9 +144,9 @@ async function pipeLiveAttempt(
 async function writeText(
   writer: UIMessageStreamWriter,
   text: string,
-  { started, delayMs, source }: { started: boolean; delayMs: number; source?: string },
+  { started, delayMs, source, id = "demo-text", docs }: { started: boolean; delayMs: number; source?: string; id?: string; docs?: DocStatus[] },
 ) {
-  const id = "demo-text";
+
   if (!started) writer.write({ type: "start" });
   writer.write({ type: "text-start", id });
   // The rule-based brief is already computed, so it ships at once in a few large deltas. A
@@ -148,6 +158,7 @@ async function writeText(
   }
   writer.write({ type: "text-end", id });
   writeSource(writer, source);
+  if (docs) writer.write({ type: "data-docs", data: docs });
   writer.write({ type: "finish" });
 }
 

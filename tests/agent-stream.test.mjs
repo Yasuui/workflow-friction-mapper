@@ -183,3 +183,11 @@ test("only successful live responses report source status, never rule fallbacks"
     assert.deepEqual(message.parts.find(part=>part.type==="data-docs")?.data,success?docs:undefined);
   }
 });
+
+test("invalid model output never reaches the client before fallback", async () => {
+  const message = await finalMessage(streamAgentReply({
+    attempts: [{ model: textModel("invalid draft"), label: "trial" }],
+    system: "s", messages: [user], demoReply, validateReply: () => false,
+  }));
+  assert.equal(textOf(message), LIVE_FALLBACK_NOTICE + " Demo brief.");
+});
