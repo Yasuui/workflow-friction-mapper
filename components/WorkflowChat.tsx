@@ -15,7 +15,8 @@ import { StickerAgent, type StickerMood } from "@/components/StickerAgent";
 import { BriefCanvas, type Revision } from "@/components/BriefCanvas";
 import {
   AGENT_GREETING,
-  assistantText,
+  chatIntro,
+  walkthroughSteps,
   IDEA_STARTERS,
   PRODUCT_LINE,
   PRODUCT_NAME,
@@ -42,12 +43,6 @@ const CHAT_TRANSPORT = new DefaultChatTransport({
     body: { ...body, id, messages: outboundMessages(messages), trigger, messageId },
   }),
 });
-
-const GREETING_MESSAGE: UIMessage = {
-  id: "agent-greeting",
-  role: "assistant",
-  parts: [{ type: "text", text: AGENT_GREETING }],
-};
 
 function textOf(message: UIMessage): string {
   return message.parts
@@ -158,6 +153,15 @@ const exampleIcons: Record<string, typeof BookOpen> = {
 };
 
 export function WorkflowChat() {
+  // A new conversation owns a new transport state. Late finishes cannot repopulate a reset chat.
+  const [session, setSession] = useState(0);
+  return <Conversation key={session} restart={() => setSession(value => value + 1)} />;
+}
+
+function Conversation({ restart }: { restart: () => void }) {
+  const sending = useRef(false);
+  const [preparing, setPreparing] = useState(false);
+  const [retry, setRetry] = useState(false);
   const [draft, setDraft] = useState("");
   const [pendingFiles, setPendingFiles] = useState<File[]>([]);
   const [error, setError] = useState("");
@@ -168,6 +172,7 @@ export function WorkflowChat() {
   const [canvas, setCanvas] = useState<Revision | null>(null);
   const [snapshots, setSnapshots] = useState<Record<string, Revision>>({});
   const [templates, setTemplates] = useState(false);
+  const [requestedStep, setRequestedStep] = useState<number>();
   const [reviewing, setReviewing] = useState(false);
   const backButton = useRef<HTMLButtonElement>(null);
   function backToChat() {
@@ -181,12 +186,20 @@ export function WorkflowChat() {
   const pinToBottom = useRef(true);
   const canvasReport = canvas?.report ?? null;
 
-  const { messages, sendMessage, setMessages, status, stop } = useChat({
-    messages: [GREETING_MESSAGE],
+  const { messages, sendMessage, regenerate, status, stop } = useChat({
     transport: CHAT_TRANSPORT,
-    onError: (failure) => setError(readableChatError(failure)),
+    onError: (failure) => {
+      setRetry(true);
+      setError(readableChatError(failure));
+    },
     onFinish: ({ message, messages: all, isError, isAbort }) => {
-      if (isError || isAbort) return;
+      if (isAbort) {
+        setRetry(true);
+        setError("Reply stopped.");
+        return;
+      }
+      if (isError) return;
+      setRetry(false);
       const source = userSourceOf(all);
       const report = splitAgentOutput(textOf(message), source).report;
       if (!report) return;
@@ -204,7 +217,7 @@ export function WorkflowChat() {
     },
   });
 
-  const busy = status === "submitted" || status === "streaming";
+  const busy = preparing || status === "submitted" || status === "streaming";
   const hasUser = messages.some((message) => message.role === "user");
   const starting = !hasUser;
   const versions = Object.keys(snapshots);
@@ -289,6 +302,7 @@ export function WorkflowChat() {
   }
 
   async function submitConversation(text: string, files: File[], resolved = goal) {
+    if (busy || sending.current) return;
     const trimmed = text.trim();
     if (!trimmed && files.length === 0) {
       setError("Add a short description of the workflow first.");
@@ -300,20 +314,47 @@ export function WorkflowChat() {
       return;
     }
 
-    const { parts, note } = await filesToChatParts(files);
-    // Check the combined size before clearing the composer, so the person can remove a file.
-    const budgetError = attachmentBudgetError(messages, parts);
-    if (budgetError) {
-      setError(budgetError);
-      return;
+    sending.current = true;
+    setPreparing(true);
+    try {
+      const { parts, note } = await filesToChatParts(files);
+      // Never submit an incomplete attachment set without telling the user.
+      const problem = note || attachmentBudgetError(messages, parts);
+      if (problem) {
+        setError(problem);
+        return;
+      }
+      setIntent(resolved);
+      setError("");
+      setRetry(false);
+      setDraft("");
+      setPendingFiles([]);
+      pinToBottom.current = true;
+      const payload = trimmed ? `${intentLine(resolved)}\n${trimmed}` : intentLine(resolved);
+      setPreparing(false);
+      await sendMessage({ text: payload, files: parts }, { body: { intent: resolved } });
+    } catch {
+      setError("Couldn’t send this message. Check the attachments and try again.");
+    } finally {
+      sending.current = false;
+      setPreparing(false);
     }
-    setIntent(resolved);
-    setError(note);
-    setDraft("");
-    setPendingFiles([]);
+  }
+
+  async function retryLast() {
+    if (sending.current || busy) return;
+    sending.current = true;
+    setRetry(false);
+    setError("");
     pinToBottom.current = true;
-    const payload = trimmed ? `${intentLine(resolved)}\n${trimmed}` : intentLine(resolved);
-    await sendMessage({ text: payload, files: parts }, { body: { intent: resolved } });
+    try {
+      await regenerate({ body: { intent: goal } });
+    } catch {
+      setRetry(true);
+      setError("Couldn’t reconnect. Try again.");
+    } finally {
+      sending.current = false;
+    }
   }
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -330,7 +371,8 @@ export function WorkflowChat() {
     }
   }
 
-  function openBrief(id: string) {
+  function openBrief(id: string, step?: number) {
+    setRequestedStep(step);
     setCanvas(snapshots[id]);
     setReviewing(true);
     requestAnimationFrame(() => backButton.current?.focus({preventScroll:true}));
@@ -338,19 +380,9 @@ export function WorkflowChat() {
 
   function reset() {
     if (canvasReport) captureProductEvent("analysis_reset", resultContextFromAgent(canvasReport));
-    stop();
-    setMessages([GREETING_MESSAGE]);
-    setDraft("");
-    setPendingFiles([]);
-    setError("");
-
-    usedExampleRef.current = false;
-    setReviewing(false);
-    setCanvas(null);
-    setSnapshots({});
-    setIntent(null);
-    pinToBottom.current = true;
-    requestAnimationFrame(() => composerRef.current?.focus());
+    void stop();
+    restart();
+    requestAnimationFrame(() => document.getElementById("workflow-message")?.focus());
   }
 
   function onThreadScroll() {
@@ -359,10 +391,9 @@ export function WorkflowChat() {
     pinToBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 72;
   }
 
-  // The greeting's guidance lives in the empty state, so the thread starts at the first real turn.
-  const thread = messages.filter((message) => message.id !== GREETING_MESSAGE.id);
+  const thread = messages;
   const inferred = inferWorkflowIntent(draft);
-  const describesProcess = pendingFiles.length > 0 || /\b(we|i spend|too much time|following up|currently|manually|every day|i usually|each day|i have to|then|steps|export)\b/i.test(draft);
+  const describesProcess = pendingFiles.length > 0 || /\b(improve|every|we|i spend|too much time|following up|currently|manually|every day|i usually|each day|i have to|then|steps|export)\b/i.test(draft);
   const goal = intent ?? (describesProcess || inferred !== "improve" ? inferred : "create");
   const placeholder = hasUser
     ? mode === "live" ? "Ask a question or change the plan…" : "Add a detail or correction…"
@@ -379,7 +410,7 @@ export function WorkflowChat() {
                 <li key={`${file.name}-${index}`}>
                   <ClipIcon />
                   <span>{file.name}</span>
-                  <button type="button" aria-label={`Remove ${file.name}`} onClick={() => { setError(""); setPendingFiles((current) => current.filter((_, itemIndex) => itemIndex !== index)); }}>×</button>
+                  <button type="button" disabled={preparing} aria-label={`Remove ${file.name}`} onClick={() => { setError(""); setPendingFiles((current) => current.filter((_, itemIndex) => itemIndex !== index)); }}>×</button>
                 </li>
               ))}
             </ul>
@@ -388,6 +419,7 @@ export function WorkflowChat() {
             <label className="attach-button" title={mode === "demo" ? attachmentHint : ATTACH_HINT}>
               <span className="sr-only">Attach a file. {attachmentHint}</span>
               <input
+                disabled={preparing}
                 ref={fileRef}
                 type="file"
                 multiple
@@ -399,6 +431,7 @@ export function WorkflowChat() {
             <label className="composer-field">
               <span className="sr-only">Message Mapper</span>
               <textarea
+                readOnly={preparing}
                 id="workflow-message"
                 ref={composerRef}
                 aria-describedby={starting ? "writing-tip" : undefined}
@@ -413,7 +446,7 @@ export function WorkflowChat() {
                 onKeyDown={handleComposerKey}
               />
             </label>
-            {busy ? (
+            {preparing ? <span role="status">Reading files…</span> : busy ? (
               <button className="send-button is-stop" type="button" onClick={() => stop()} aria-label="Stop the reply">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor" /></svg>
               </button>
@@ -425,7 +458,8 @@ export function WorkflowChat() {
             )}
           </div>
         </form>
-        {error ? <p className="form-error" role="alert">{error}</p> : null}
+        {error && <p className="form-error" role="alert">{error}</p>}
+        {retry && !busy && !draft.trim() && <button type="button" className="control quiet" onClick={retryLast}>Retry last message</button>}
         <div className={`composer-meta ${hasUser ? "is-quiet" : ""}`}>
           {starting && <p id="writing-tip" className="attach-hint" key={goal}>
             {pendingFiles.length ? attachmentHint : draft ? writingTip(draft, goal) : ""}
@@ -479,7 +513,8 @@ export function WorkflowChat() {
 
       <div className={`studio-panes ${reviewing ? "has-canvas" : hasUser ? "chat-page" : ""}`}>
         <section className="conversation" aria-label="Conversation with Mapper">
-          {canvas && <BriefCanvas revision={canvas} version={activeVersion} onRefine={backToChat}/>}
+          {canvas && <BriefCanvas revision={canvas} version={activeVersion} onRefine={backToChat}
+            showing={reviewing} requestedStep={requestedStep} onPlanChange={() => setRequestedStep(undefined)}/>}
           <div id="workflow-history" className="thread" hidden={reviewing} ref={logRef} onScroll={onThreadScroll} role="log" aria-live="polite" aria-label="Workflow conversation">
             <div className="thread-inner">
               {starting ? (
@@ -498,7 +533,9 @@ export function WorkflowChat() {
               {thread.map((message, index) => {
                 const raw = textOf(message);
                 const parsed = message.role === "assistant" ? splitAgentOutput(raw) : { prose: raw, report: null, streamingFence: false };
-                const prose = message.role === "assistant" ? assistantText(parsed.prose) : parsed.prose;
+                const visible = parsed.report && !parsed.report.missing.includes("manual-step")
+                  ? [...walkthroughSteps(parsed.report), ...(parsed.report.stepTips ?? [])] : [];
+                const prose = message.role === "assistant" ? chatIntro(parsed.prose, visible.length > 0, visible) : parsed.prose;
                 const isLast = index === thread.length - 1;
                 const streamingThis = isLast && message.role === "assistant" && status === "streaming";
                 const files = fileNames(message);
@@ -536,7 +573,7 @@ export function WorkflowChat() {
                       ) : null}
                       {docs?.type === "data-docs" && !streamingThis && !report && <DocSources data={docs.data}/>}
                       {report && !streamingThis && <ChatGuide docs={docs?.type === "data-docs" ? docs.data : undefined} revision={snapshots[message.id]}
-                        version={versions.indexOf(message.id)+1} busy={busy} open={()=>openBrief(message.id)}/>}
+                        version={versions.indexOf(message.id)+1} busy={busy} open={step => openBrief(message.id, step)}/>}
                     </div>
                   </article>
                 );

@@ -2,7 +2,7 @@
 
 ![Workflow Friction Mapper — Find the friction before you automate](docs/screenshots/social-card.png)
 
-A chat agent that turns a workflow into a proposed automation plan, with friction, open questions and a first move.
+Describe a workflow, compare revisions on an interactive map and try one change with a step-by-step checklist.
 
 **[Open the live tool](https://workflow-friction-mapper.vercel.app)** · **[View the source](https://github.com/Yasuui/workflow-friction-mapper)**
 
@@ -16,13 +16,13 @@ Built by [Yonis Diriye](https://www.linkedin.com/in/yonisdiriye/).
 | --- | --- |
 | Public site | Live on Vercel, running in **demo mode** |
 | Demo agent | Deterministic: rule-based step extraction and evidence labelling, covered by tests |
-| Live model path | Built (`gpt-5-mini` via the Vercel AI SDK) but **not enabled in production** and not yet evaluated against a golden set |
+| Live model path | Gemini 3.1 Flash-Lite tested locally on synthetic examples. **Disabled in production** |
 | API boundary | Validated: roles, part types, sizes and inline attachments are checked before any parsing or model call |
 | Users | No accounts, no stored workflow data |
 
 What this is not yet: a measured product. There are no outcome metrics beyond opt-in usefulness feedback, and the live model has not been graded.
 
-The build-plan interface is under review. Before enabling a public paid model, add durable abuse and spend controls, evaluate live output against representative cases, and verify the deployed journey. The local key is not a production deployment or evidence of model quality.
+Vercel live requests require two [Firewall SDK rules](https://vercel.com/docs/vercel-firewall/vercel-waf/rate-limiting-sdk), `mapper-client` per client and `mapper-total` under a shared key. Missing rules or timeouts fall back to rules. Configure both, set a provider budget and test on a protected preview before enabling public traffic. Request limits do not cap token costs or retries. The local key is not a production deployment or evidence of model quality.
 
 ## Why it exists
 
@@ -101,14 +101,23 @@ Use a dedicated **Mapper Gemini Trial** 1Password Environment with `GEMINI_API_K
 
 Choose **Browse templates** to run one of seven samples. Ask “Explain step 1” or send a correction. Escape returns from the map to chat. The sample, chat and attachment contents go to the provider in live mode. Only use synthetic examples in this trial.
 
-### Alternative gateway
+The trial flag is disabled on Vercel. Run the local server with `-- --hostname 127.0.0.1 --port 3219` appended to the dev command, then run `node scripts/evaluate-gemini.mjs`. Five synthetic workflows plus an explanation and a revision check intent, visible actions, key terms and unsupported hours. A fallback fails the live check. Inspect plans manually for correctness.
 
-For an optional low-cost trial, use [Gemini 3.1 Flash-Lite](https://vercel.com/ai-gateway/models/google/gemini-3.1-flash-lite) through [Vercel AI Gateway](https://vercel.com/docs/ai-gateway/sdks-and-apis). Supply these server-side settings in a dedicated 1Password Environment for the preview.
+### Hosted Gemini release checklist
 
-- Set `LLM_BASE_URL=https://ai-gateway.vercel.sh/v1` and `MODEL=google/gemini-3.1-flash-lite`.
-- Inject a project-scoped Gateway key as `LLM_API_KEY` at runtime. Leave `FALLBACK_MODEL` and `OPENAI_API_KEY` unset. Use `op run --environment <id> -- npm run dev` locally.
-- Verify available free credit and disable paid usage before testing. The in-memory daily limit applies per function instance and cannot enforce a global budget.
-- Use fictional inputs only. Test all three goals, an unsupported request, a provider failure and a duplicate. Check that the proposal matches constraints, quotes its source accurately, invents no numbers and exports the proposed steps. Confirm fallback to rules when the key is absent. Review provider retention and add durable rate limits before public access.
+1. Keep the free trial local. Use a separate, approved Google project with a verified billing limit or quota and review [Gemini terms](https://ai.google.dev/gemini-api/terms) for the intended users and regions. Configuration cannot prove the account tier.
+2. Set up Vercel Firewall SDK rules `mapper-client` and `mapper-total` on a protected preview. Confirm normal requests, a rejected request, missing rules and provider failure. The per-instance limit alone cannot cap global spend.
+3. Inject `GEMINI_PRODUCTION_API_KEY` from a separate **Mapper Gemini Production** 1Password Environment. Set `MAPPER_GEMINI_PRODUCTION=1` and leave the trial flag and alternate providers unset. With no production key or conflicting flags the server uses rules.
+4. Check the returned plan against the original request. Test an attachment, a revision, a failed model call and a manual approval. Reject any plan that loses a required sign-off or invents savings. The status endpoint reports configuration only. Inspect the actual answer for fallback.
+5. For rollback, remove the production key and opt-in flag, leave other providers unset and release through the normal deployment process. Verify the mode endpoint and a synthetic workflow.
+
+### Vercel AI Gateway with deployment identity
+
+Set only `MAPPER_GEMINI_GATEWAY=1` on the protected preview branch. Leave the direct Gemini flags unset. The server uses short-lived Vercel OIDC credentials for Google Gemini 3.1 Flash-Lite through Vercel AI Gateway. No static key is needed. Missing identity or conflicting flags select rules. Invalid plans can trigger one repair request. Provider failure falls back to rules.
+
+Configure project-wide SDK limits `mapper-client` (8 per client IP) and `mapper-total` (30 shared) per 600 seconds. Missing checks block hosted model calls. These count workflows, not tokens or dollars. Review Gateway credit and usage before public release. Removing the opt-in and redeploying returns to rules when other providers are unset.
+
+For a linked project, run `MAPPER_GEMINI_GATEWAY=1 vercel env run -e development -- npm run dev -- --hostname 127.0.0.1 --port 3219`, then `node scripts/check-journey.mjs --live`. This uses real credits and fictional inputs. Local tests do not exercise the hosted firewall.
 
 ## Verify
 
@@ -126,7 +135,7 @@ What the tests cover:
 - **API boundary.** The payloads the UI really sends pass. System-role injection, remote file URLs, mislabelled binaries, malformed JSON and oversized bodies are rejected with 4xx, never 500.
 - **Rendering and export.** The pre-rendered shell, file names, SEO routes and the data-URL download path.
 
-Not covered yet: live-model output quality, browser end-to-end tests, and mobile layouts on physical devices.
+For browser checks, run `npm run start -- --hostname 127.0.0.1 --port 3220` after the build with no model credentials. In another terminal run `node scripts/check-journey.mjs` with Chrome installed. It tests retry, walkthrough, canvas edits, returning to chat, revisions and reset at phone and desktop widths. Physical devices and real customer outcomes still need separate testing.
 
 ## Design and audit
 
@@ -141,9 +150,10 @@ Chat + attachments (type and size checked in the browser)
 /api/optimize
   ├─ request guard (lib/optimize-request.ts)  → 400 / 413 / 415 with a readable message
   ├─ no key:  deterministic demo agent, streamed
-  └─ keyed:   gpt-5-mini, PDF text extracted server-side, stated volume passed as arithmetic only
+  └─ live model → hosted and local limits → reviewed documentation and bounded context
+                  → complete response check → one Gemini repair if invalid → rules on failure
       |
-Spoken reply + structured brief (fenced JSON, parsed and validated client-side)
+Chat reply + structured brief → shared walkthrough and canvas steps
       |
 Copy / workflow-optimization-brief.md / .pdf
 ```

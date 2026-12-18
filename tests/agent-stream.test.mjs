@@ -183,3 +183,42 @@ test("only successful live responses report source status, never rule fallbacks"
     assert.deepEqual(message.parts.find(part=>part.type==="data-docs")?.data,success?docs:undefined);
   }
 });
+
+test("invalid model output never reaches the client before fallback", async () => {
+  const message = await finalMessage(streamAgentReply({
+    attempts: [{ model: textModel("invalid draft"), label: "trial" }],
+    system: "s", messages: [user], demoReply, validateReply: () => false,
+  }));
+  assert.equal(textOf(message), LIVE_FALLBACK_NOTICE + " Demo brief.");
+});
+
+test("repair runs once and never exposes a rejected draft", async () => {
+  for (const repaired of [true, false]) {
+    const model = textModel("candidate");
+    let checks = 0;
+    let released = 0;
+    const message = await finalMessage(streamAgentReply({
+      attempts: [{ model, label: "trial", repairInvalid: true }], system: "test", messages: [user],
+      validateReply: () => ++checks === 2 && repaired, demoReply,
+      onDone: () => released++,
+    }));
+    assert.equal(model.doStreamCalls.length, 2);
+    assert.equal(released, 1);
+    assert.equal(textOf(message), repaired ? "candidate" : LIVE_FALLBACK_NOTICE + " Demo brief.");
+  }
+});
+
+test("Gateway refuses redirects and falls back to rules on access denial", async (t) => {
+  const { liveConfig } = await import("../lib/model-provider.ts");
+  const config = liveConfig({ MAPPER_GEMINI_GATEWAY: "1", VERCEL_OIDC_TOKEN: "fake" });
+  const calls = [];
+  t.mock.method(globalThis, "fetch", async (input, init) => {
+    calls.push([String(input), init.redirect, JSON.parse(init.body).model]);
+    return new Response("denied", { status: 403 });
+  });
+  const message = await finalMessage(streamAgentReply({
+    attempts: config.attempts(), system: "s", messages: [user], demoReply, delayMs: 0,
+  }));
+  assert.deepEqual(calls, [["https://ai-gateway.vercel.sh/v1/chat/completions", "error", "google/gemini-3.1-flash-lite"]]);
+  assert.ok(textOf(message).includes("Demo brief."));
+});

@@ -7,7 +7,7 @@ Workflow Friction Mapper is a chat agent that reads the workflow you share in or
 1. You paste a process, tap a starter, or attach a file in the chat.
 2. That message (and parsed attachment text) is posted to /api/optimize.
 3. Demo mode (no configured provider): a local streamed brief is generated on the server from what you shared. It does not call a model provider.
-4. Live mode (key present): the same payload is sent to the configured model provider so the agent can read it.
+4. Live mode sends the relevant conversation and attachments to the configured model provider. Hosted requests first use Vercel Firewall for per-client IP and shared request limits. With hosted Gemini enabled, Google receives the request. In Gateway mode, Vercel AI Gateway also processes the conversation and attachments en route to Google. An invalid plan may trigger one more request with the same inputs. A rules-based fallback after that check does not undo transmission.
    In the optional Gemini trial, Google processes these messages. Free-tier data may be used to improve Google products. Use fictional examples only. See [Google’s pricing and data-use table](https://ai.google.dev/gemini-api/docs/pricing).
 5. Copy and download (Markdown/PDF) run in the browser.
 6. Refreshing or starting a new chat clears the thread from memory.
