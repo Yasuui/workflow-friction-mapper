@@ -1,3 +1,4 @@
+import { getVercelOidcTokenSync } from "@vercel/oidc";
 import { createOpenAI } from "@ai-sdk/openai";
 import type { LiveAttempt } from "./agent-stream.ts";
 
@@ -30,6 +31,27 @@ export function liveConfig(env: Env = process.env): LiveConfig {
   // Production is a separate opt-in. Never promote a trial key or fall through to another provider.
   const production = env.MAPPER_GEMINI_PRODUCTION === "1";
   if (production && (trial || !env.GEMINI_PRODUCTION_API_KEY?.trim())) return { mode: "demo" };
+  // Resolve the short-lived deployment identity per request. Never forward it
+  // to a configurable endpoint or silently switch to a different account.
+  if (env.MAPPER_GEMINI_GATEWAY === "1") {
+    if (production || trial) return { mode: "demo" };
+    let token: string | undefined;
+    try {
+      token = env === process.env ? getVercelOidcTokenSync() : env.VERCEL_OIDC_TOKEN;
+    } catch {
+      return { mode: "demo" };
+    }
+    if (!token?.trim()) return { mode: "demo" };
+    const model = "google/gemini-3.1-flash-lite";
+    const client = createOpenAI({
+      name: "vercel", baseURL: "https://ai-gateway.vercel.sh/v1", apiKey: token,
+      fetch: (input, init) => fetch(input, { ...init, redirect: "error" }),
+    });
+    return {
+      mode: "live", provider: "vercel", models: [model],
+      attempts: () => [{ model: client.chat(model), label: "vercel:" + model, repairInvalid: true }],
+    };
+  }
   const gemini = trial || production;
   const baseURL = gemini ? "https://generativelanguage.googleapis.com/v1beta/openai/" : env.LLM_BASE_URL?.trim();
   const compatibleKey = (production ? env.GEMINI_PRODUCTION_API_KEY : trial ? env.GEMINI_API_KEY : env.LLM_API_KEY)?.trim();
@@ -45,7 +67,10 @@ export function liveConfig(env: Env = process.env): LiveConfig {
       models,
       attempts: () => {
         const client = createOpenAI({ baseURL, apiKey: compatibleKey, name: provider });
-        return models.map((id) => ({ model: client.chat(id), label: `${provider}:${id}` }));
+        return models.map((id) => ({
+          model: client.chat(id), label: `${provider}:${id}`,
+          repairInvalid: provider === "gemini" || /^google\/gemini-/i.test(id),
+        }));
       },
     };
   }

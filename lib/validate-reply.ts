@@ -20,7 +20,8 @@ const rules = [
   },
   {
     request: /\b(?:keep approval manual|(?:manual|human|manager) approval|manager approves|approved by (?:a |the )?manager)\b/i,
-    instruction: "Include a separate action titled “Obtain manual approval” before proceeding. Describe the approver and decision in its tip.",
+    approval: true,
+    instruction: "Include a separate action titled “Obtain manual approval” BEFORE execution, publication or starting work. Never suggest starting work as the first move. Describe the approver and decision in its tip.",
     step: /\b(?:manager|manual|human|person|supervisor)\b.{0,65}\bapprov|\bapprov.{0,65}\b(?:manager|manual|human|person|supervisor)\b/i,
     conflict: /\b(?:skip|bypass|remov|avoid|automat)\w*\s+(?:(?:the|a|all|any|manual|manager['’]s|manager|human|final|existing|approval|request|mandatory)\s+){0,4}approv|\bauto[- ]?approv|approval (?:is )?(?:optional|unnecessary)|\b(?:start|proceed|continue|execute|begin|send)\b[^."\n]{0,36}\bwithout\b[^."\n]{0,30}approv/i,
   },
@@ -39,6 +40,23 @@ const rules = [
 
 export function requiredSteps(material: string) {
   return rules.filter(rule => rule.request.test(material));
+}
+
+// Approval is a prerequisite. A request for sign-off is not a completed sign-off.
+const execution = /\b(?:execute|implement|fulfil[l]?|deploy|publish|release|ship|disburse|pay|process the request|(?:begin|start|commence) (?:the |actual |approved )?(?:work|execution|task|project|processing|implementation))\b/i;
+const permission = /\b(?:obtain|secure|receive|confirm|verify|record|await|wait for|get|require|check for)\b.{0,55}\bapprov|\b(?:manager|supervisor|human|person)\b.{0,30}\bapproves?\b|^manual approval\b/i;
+
+function startsWork(text: string) {
+  return execution.test(text.replace(/\b(?:never|do not|don't|must not)\s+[^.!?;\n]{0,60}?(?=\b(?:until|before)\b)/gi, ""));
+}
+
+function orderedApproval(actions: string[]) {
+  let approved = false;
+  for (const action of actions) {
+    if (!approved && startsWork(action)) return false;
+    if (permission.test(action)) approved = true;
+  }
+  return true;
 }
 
 export function validReply(text: string, intent: WorkflowIntent, material: string, followUp = false) {
@@ -63,6 +81,12 @@ export function validReply(text: string, intent: WorkflowIntent, material: strin
   const steps = walkthroughSteps(report);
   const unique = new Set(steps.map(step => step.trim().toLowerCase()));
   if (!steps.length || steps.length > 20 || unique.size !== steps.length || steps.some(step => step.length > 300)) return false;
+  if (requirements.some(rule => rule.approval)) {
+    if (startsWork(report.firstMove) || !orderedApproval(steps) ||
+        !orderedApproval(report.proposedSteps) || !orderedApproval(report.buildPlan?.steps ?? [])) return false;
+    if (report.stepTips && !orderedApproval(report.proposedSteps.map((step, i) =>
+      step + ". " + report.stepTips?.[i]))) return false;
+  }
   if (/\bbefore publishing\b/i.test(material)) {
     const check = steps.findIndex(step => /\b(?:missing|blank|incomplete|empty)\b/i.test(step));
     const publish = steps.findIndex(step => /^(?:publish|share)\b/i.test(step));

@@ -59,3 +59,17 @@ test("reject malformed actions and preserve review before publication", () => {
   assert.equal(validReply(plan("Flag duplicates", "Perform manual review"), "improve", "Flag duplicates for manual review."), true);
   assert.equal(validReply(plan({ bad: true }), "improve", ""), false);
 });
+
+test("approval has to precede work in steps, first move, tips and build plan", () => {
+  const input = "A manager approves each request before the team can start. Keep approval manual.";
+  const gate = "Obtain manual approval", work = "Execute the request";
+  const accepts = (proposedSteps, extra = {}) => validReply("```workflow-report\n" + JSON.stringify({
+    intent: "diagnose", firstMove: "Prepare request", proposedSteps, ...extra,
+  }) + "\n```", "diagnose", input);
+  assert.equal(accepts([work, gate]), false);
+  assert.equal(accepts(["Request manual approval", work, gate]), false);
+  assert.equal(accepts([gate, work], {firstMove: work}), false);
+  assert.equal(accepts([gate, work], {buildPlan: {steps: [work, gate]}}), false);
+  assert.equal(accepts([gate, work], {stepTips: [work, "Check status"]}), false);
+  assert.equal(accepts(["Prepare the form", gate, work]), true);
+});

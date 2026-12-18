@@ -111,14 +111,13 @@ The trial flag is disabled on Vercel. Run the local server with `-- --hostname 1
 4. Check the returned plan against the original request. Test an attachment, a revision, a failed model call and a manual approval. Reject any plan that loses a required sign-off or invents savings. The status endpoint reports configuration only. Inspect the actual answer for fallback.
 5. For rollback, remove the production key and opt-in flag, leave other providers unset and release through the normal deployment process. Verify the mode endpoint and a synthetic workflow.
 
-### Alternative gateway
+### Vercel AI Gateway with deployment identity
 
-For an optional low-cost trial, use [Gemini 3.1 Flash-Lite](https://vercel.com/ai-gateway/models/google/gemini-3.1-flash-lite) through [Vercel AI Gateway](https://vercel.com/docs/ai-gateway/sdks-and-apis). Supply these server-side settings in a dedicated 1Password Environment for the preview.
+Set only `MAPPER_GEMINI_GATEWAY=1` on the protected preview branch. Leave the direct Gemini flags unset. The server uses short-lived Vercel OIDC credentials for Google Gemini 3.1 Flash-Lite through Vercel AI Gateway. No static key is needed. Missing identity or conflicting flags select rules. Invalid plans can trigger one repair request. Provider failure falls back to rules.
 
-- Set `LLM_BASE_URL=https://ai-gateway.vercel.sh/v1` and `MODEL=google/gemini-3.1-flash-lite`.
-- Inject a project-scoped Gateway key as `LLM_API_KEY` at runtime. Leave `FALLBACK_MODEL` and `OPENAI_API_KEY` unset. Use `op run --environment <id> -- npm run dev` locally.
-- Verify available free credit and disable paid usage before testing. The in-memory daily limit applies per function instance and cannot enforce a global budget.
-- Use fictional inputs only. Test all three goals, an unsupported request, a provider failure and a duplicate. Check that the proposal matches constraints, quotes its source accurately, invents no numbers and exports the proposed steps. Confirm fallback to rules when the key is absent. Review provider retention and add durable rate limits before public access.
+Configure project-wide SDK limits `mapper-client` (8 per client IP) and `mapper-total` (30 shared) per 600 seconds. Missing checks block hosted model calls. These count workflows, not tokens or dollars. Review Gateway credit and usage before public release. Removing the opt-in and redeploying returns to rules when other providers are unset.
+
+For a linked project, run `MAPPER_GEMINI_GATEWAY=1 vercel env run -e development -- npm run dev -- --hostname 127.0.0.1 --port 3219`, then `node scripts/check-journey.mjs --live`. This uses real credits and fictional inputs. Local tests do not exercise the hosted firewall.
 
 ## Verify
 

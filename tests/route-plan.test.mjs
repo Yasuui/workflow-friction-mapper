@@ -62,7 +62,14 @@ test("plan titles stay unnumbered after editing and generic kickoffs don't presc
   }));
   assert.deepEqual(initialRoute(report).map(step => step.text), ["Collect the brief", "Confirm kickoff", "3.5 hours later"]);
   const prose = "Keep approval manual.\n\nStep tips:\n1. Collect the brief";
-  assert.equal(chatIntro(prose, true), "Keep approval manual.");
+  assert.equal(chatIntro(prose, true, ["Collect the brief"]), "Keep approval manual.");
   assert.equal(chatIntro(prose, false), prose);
   assert.equal(setupGuide("Client kickoff", "Collect the brief and confirm kickoff."), null);
+});
+
+test("a list or non-duplicate warning survives plan cleanup", async () => {
+  const { chatIntro } = await import("../lib/agent-protocol.ts");
+  for (const warning of ["1. Never upload confidential workflow data.", "• Check with your supervisor.", "Context\nSteps:\n1. Pause if the amounts differ."]) {
+    assert.equal(chatIntro(warning, true, ["Collect the brief"]), warning);
+  }
 });

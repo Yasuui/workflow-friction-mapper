@@ -604,8 +604,16 @@ export function assistantText(text: string) {
 }
 
 /** The card already renders the full plan. Keep ordinary answers and safety notices intact. */
-export function chatIntro(prose: string, hasPlan: boolean) {
+export function chatIntro(prose: string, hasPlan: boolean, visible: string[] = []) {
   const text = assistantText(prose);
   if (!hasPlan) return text;
-  return text.split(/^(?:[ \t]*(?:\d+[.)]|•)\s+|[ \t]*(?:proposed steps|workflow steps|step tips|steps|build plan|walkthrough)\s*:)/im, 1)[0].trim();
+  // A list may contain critical warnings. Suppress only an explicitly titled
+  // duplicate section, retaining any content that isn't repeated by the card.
+  const lines = text.split("\n");
+  const heading = lines.findIndex(line => /^(?:proposed steps|workflow steps|step tips|steps|build plan|walkthrough)\s*:\s*$/i.test(line.trim()));
+  if (heading < 0) return text;
+  const intro = lines.slice(0, heading).join("\n").trim();
+  const repeated = lines.slice(heading + 1).filter(line => line.trim()).every(line =>
+    visible.includes(line.trim().replace(/^(?:\d+[.)]|•)\s+/, "")));
+  return intro && repeated ? intro : text;
 }

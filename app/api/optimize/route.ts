@@ -70,7 +70,6 @@ export async function POST(req: Request) {
 
     return streamAgentReply({
       attempts: config.attempts(),
-      repairInvalid: config.provider === "gemini",
       validateReply: text => validReply(text, intent, material, messages.slice(0, -1).some(message => message.role === "user")),
       system: `${SYSTEM_PROMPT.replace('"intent":"improve"', JSON.stringify({ intent }).slice(1, -1))}${intentNote}${localNote}
 ${docs.references.length ? "" : setupContext(material)}

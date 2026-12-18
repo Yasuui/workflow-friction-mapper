@@ -125,3 +125,17 @@ test("hosted Gemini requires a separate production opt-in and key", () => {
   assert.deepEqual(config.models, ["gemini-3.1-flash-lite"]);
   assert.equal(config.attempts().length, 1);
 });
+
+test("Gateway uses a pinned Gemini model, fails closed and repairs invalid drafts", () => {
+  const env = {MAPPER_GEMINI_GATEWAY:"1", OPENAI_API_KEY:"fixture", LLM_BASE_URL:"https://example.invalid", LLM_API_KEY:"fixture", MODEL:"wrong"};
+  assert.equal(liveConfig(env).mode, "demo");
+  const gateway = {...env, VERCEL_OIDC_TOKEN:"fixture"};
+  assert.equal(liveConfig({...gateway, MAPPER_GEMINI_TRIAL:"1"}).mode, "demo");
+  assert.equal(liveConfig({...gateway, MAPPER_GEMINI_PRODUCTION:"1"}).mode, "demo");
+  const config = liveConfig(gateway);
+  assert.deepEqual(config.models, ["google/gemini-3.1-flash-lite"]);
+  assert.equal(config.provider, "vercel");
+  assert.equal(config.attempts()[0].repairInvalid, true);
+  const compatible = liveConfig({LLM_BASE_URL:"https://ai-gateway.vercel.sh/v1",LLM_API_KEY:"fixture", MODEL:"google/gemini-3.1-flash-lite", FALLBACK_MODEL:"other"});
+  assert.deepEqual(compatible.attempts().map(a=>a.repairInvalid), [true,false]);
+});

@@ -21,6 +21,7 @@ import {
 export type LiveAttempt = {
   model: LanguageModel;
   label: string;
+  repairInvalid?: boolean;
   /** Provider-specific options, sent only to the provider that understands them. */
   providerOptions?: Record<string, Record<string, string | number | boolean>>;
 };
@@ -29,7 +30,6 @@ export type AgentStreamOptions = {
   attempts: LiveAttempt[];
   system: string;
   messages: UIMessage[];
-  repairInvalid?: boolean;
   validateReply?: (text: string) => boolean;
   demoReply: () => Promise<string>;
   onModelError?: (label: string, error: unknown) => void;
@@ -97,7 +97,7 @@ async function pipeLiveAttempt(
       messages,
       maxOutputTokens: LIVE_MAX_OUTPUT_TOKENS,
       // The bounded repair below replaces SDK retries for Gemini.
-      maxRetries: options.repairInvalid ? 0 : 1,
+      maxRetries: attempt.repairInvalid ? 0 : 1,
       abortSignal: options.abortSignal,
       providerOptions: attempt.providerOptions,
       onError: () => {
@@ -111,7 +111,7 @@ async function pipeLiveAttempt(
       const reason = await result.finishReason;
       if (reason !== "stop") throw new Error("Incomplete answer");
       if (!text.trim() || !options.validateReply(text)) {
-        if (!options.repairInvalid || options.abortSignal?.aborted) throw new Error("Unusable plan");
+        if (!attempt.repairInvalid || options.abortSignal?.aborted) throw new Error("Unusable plan");
         // Retry once from the original input, without replaying untrusted model output.
         const repair = generate(options.system + "\nThe previous draft failed verification. Rebuild the answer from the user input. Check each required action in the visible proposedSteps titles, in order. Use the active intent, distinct actions, a concrete firstMove and exactly one complete workflow-report block for a plan.");
         text = await repair.text;

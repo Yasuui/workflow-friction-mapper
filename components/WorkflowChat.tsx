@@ -16,6 +16,7 @@ import { BriefCanvas, type Revision } from "@/components/BriefCanvas";
 import {
   AGENT_GREETING,
   chatIntro,
+  walkthroughSteps,
   IDEA_STARTERS,
   PRODUCT_LINE,
   PRODUCT_NAME,
@@ -532,7 +533,9 @@ function Conversation({ restart }: { restart: () => void }) {
               {thread.map((message, index) => {
                 const raw = textOf(message);
                 const parsed = message.role === "assistant" ? splitAgentOutput(raw) : { prose: raw, report: null, streamingFence: false };
-                const prose = message.role === "assistant" ? chatIntro(parsed.prose, Boolean(parsed.report) && !parsed.report?.missing.includes("manual-step")) : parsed.prose;
+                const visible = parsed.report && !parsed.report.missing.includes("manual-step")
+                  ? [...walkthroughSteps(parsed.report), ...(parsed.report.stepTips ?? [])] : [];
+                const prose = message.role === "assistant" ? chatIntro(parsed.prose, visible.length > 0, visible) : parsed.prose;
                 const isLast = index === thread.length - 1;
                 const streamingThis = isLast && message.role === "assistant" && status === "streaming";
                 const files = fileNames(message);
