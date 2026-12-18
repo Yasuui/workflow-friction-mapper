@@ -1,10 +1,11 @@
 import { matchArticles } from "./doc-catalog.ts";
-import type { AgentReport } from "./agent-protocol.ts";
+import { walkthroughSteps, type AgentReport } from "./agent-protocol.ts";
 
 export type RouteStep = { id: number; text: string; done: boolean };
 
 export function initialRoute(report: AgentReport): RouteStep[] {
-  const steps = report.proposedSteps.length ? report.proposedSteps :
+  const visible = walkthroughSteps(report);
+  const steps = visible.length ? visible :
     report.steps.length ? report.steps : report.buildPlan?.steps ?? [];
   return steps.filter((step) => step.trim()).map((text, id) => ({ id, text, done: false }));
 }
@@ -89,7 +90,7 @@ export function setupGuide(title: string, source = ""): Guide | null {
     tool: "Google Sheets", url: "https://support.google.com/docs/answer/186103?hl=en",
     action: "Try a Status dropdown with three choices — New, Needs review and Ready. Filter for the middle group first.",
   };
-  if (article?.id === "notion" || title === "Newsletter production" || title === "Onboarding" || title === "Client kickoff") return {
+  if (article?.id === "notion") return {
     tool: "Notion", url: "https://www.notion.com/help/database-templates",
     action: "Save the checklist in a database template. Create one entry per run and assign an owner.",
   };

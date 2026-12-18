@@ -1,15 +1,72 @@
-import { splitAgentOutput, type WorkflowIntent } from "./agent-protocol.ts";
+import { splitAgentOutput, walkthroughSteps, type WorkflowIntent } from "./agent-protocol.ts";
+
+// Only authored instructions can enter the system prompt. Never interpolate a user's text.
+const rules = [
+  {
+    request: /\b(?:manual|human|staff) review\b/i,
+    instruction: "Give manual review its own visible action. Use the words manual review in that title and explain what to do if review fails.",
+    step: /\b(?:manual|human|staff|person|reviewer)\b.{0,45}\breview|\breview.{0,45}\b(?:manually|by hand|staff|person|reviewer)\b/i,
+    conflict: /\b(?:skip|ignore|bypass|remove|automate) (?:the )?(?:manual |human )?review\b/i,
+  },
+  {
+    request: /\b(?:check|look|scan|test|validate|flag)\b[^.!?\n]{0,40}\b(?:missing|blank|incomplete|empty)\b/i,
+    instruction: "Include a step titled with the missing or blank information to check. Perform that check before publishing or sharing results.",
+    step: /\b(?:missing|blank|incomplete|empty)\b/i,
+  },
+  {
+    request: /\bbefore publish(?:ing)?\b/i,
+    instruction: "After the required checks, include a separate step to publish the verified results. Use publish in the title.",
+    step: /\b(?:publish|share)\w*\b/i,
+  },
+  {
+    request: /\b(?:keep approval manual|(?:manual|human|manager) approval|manager approves|approved by (?:a |the )?manager)\b/i,
+    instruction: "Include a separate action titled “Obtain manual approval” before proceeding. Describe the approver and decision in its tip.",
+    step: /\b(?:manager|manual|human|person|supervisor)\b.{0,65}\bapprov|\bapprov.{0,65}\b(?:manager|manual|human|person|supervisor)\b/i,
+    conflict: /\b(?:skip|bypass|remov|avoid|automat)\w*\s+(?:(?:the|a|all|any|manual|manager['’]s|manager|human|final|existing|approval|request|mandatory)\s+){0,4}approv|\bauto[- ]?approv|approval (?:is )?(?:optional|unnecessary)|\b(?:start|proceed|continue|execute|begin|send)\b[^."\n]{0,36}\bwithout\b[^."\n]{0,30}approv/i,
+  },
+  {
+    request: /\b(?:flag|check for|identify|detect|review) duplicates?\b/i,
+    instruction: "Name the duplicate check in a step title. Preserve any requested manual review.",
+    step: /duplicat|repeated (?:records|entries)/i,
+    conflict: /\b(?:skip|ignore|disable)\b.{0,25}duplicat/i,
+  },
+  {
+    request: /\b(?:agree on|choose|confirm|set|schedule|book|arrange|pick)\b[^.!?\n]{0,40}\bkick[- ]?off\b/i,
+    instruction: "Include a step to agree on or confirm the kickoff date. Name kickoff in the step title.",
+    step: /kick[- ]?off/i,
+  },
+];
+
+export function requiredSteps(material: string) {
+  return rules.filter(rule => rule.request.test(material));
+}
 
 export function validReply(text: string, intent: WorkflowIntent, material: string, followUp = false) {
-  // Narrow English regression checks, not a semantic guarantee.
-  const manual = /\b(?:keep approval manual|(?:manual|human|manager) approval|manager approves)\b/i.test(material);
-  if (manual && /\b(?:skip|bypass|remove|avoid|without|automate|auto-?approve)\w*\b[^.]{0,50}approv|auto-?approv/i.test(text)) return false;
-  // An initial answer needs a plan or a clarification question.
-  if (!text.includes("```")) return (followUp || text.trim().endsWith("?")) && !text.includes('"proposedSteps"');
+  if (!text.trim() || text.length > 20000) return false;
+  const requirements = requiredSteps(material);
+  // Match directives within one field, not the end of a sentence and the next JSON key.
+  const directives = text.replace(/\b(?:do not|don't|don’t|never|must not|cannot|can't)\s+(?:skip|bypass|remove|avoid|automate|auto[- ]?approve|start|proceed|continue|execute|begin|send|ignore|disable)\b/gi, "");
+  if (requirements.some(rule => rule.conflict?.test(directives))) return false;
+  if (!text.includes("```")) {
+    // Don't leak raw JSON or accept an unfenced first plan.
+    return (followUp || text.trim().endsWith("?")) && !/["'](?:intent|proposedSteps|firstMove)["']\s*:|workflow-report/i.test(text);
+  }
+  const block = /^(?:(?!```)[\s\S])*?```(?:workflow-report|json)\s*([\s\S]*?)```\s*$/i.exec(text);
+  if (!block || block[1].includes("```")) return false;
   const { report } = splitAgentOutput(text, material);
-  if (!report || report.intent !== intent || !report.proposedSteps.length || !report.firstMove) return false;
-  const steps = report.proposedSteps.join(" ");
-  if (/\b(?:flag|check for|identify) duplicates?\b/i.test(material) && !/duplicat/i.test(steps)) return false;
-  if (manual && !/\b(?:manager|manual|human)\b[^.]{0,50}approv|approv[^.]{0,50}\b(?:manager|manual|human)\b/i.test(steps)) return false;
-  return true;
+  if (!report || report.intent !== intent || !report.firstMove || !report.proposedSteps.length) return false;
+  // The tolerant display parser defaults missing intent to improve. Require it on the wire.
+  const raw = JSON.parse(block[1]);
+  if (raw.intent !== intent || !Array.isArray(raw.proposedSteps) ||
+      raw.proposedSteps.some((step: unknown) => typeof step !== "string" || !step.trim())) return false;
+  if (raw.stepTips != null && !report.stepTips) return false;
+  const steps = walkthroughSteps(report);
+  const unique = new Set(steps.map(step => step.trim().toLowerCase()));
+  if (!steps.length || steps.length > 20 || unique.size !== steps.length || steps.some(step => step.length > 300)) return false;
+  if (/\bbefore publishing\b/i.test(material)) {
+    const check = steps.findIndex(step => /\b(?:missing|blank|incomplete|empty)\b/i.test(step));
+    const publish = steps.findIndex(step => /^(?:publish|share)\b/i.test(step));
+    if (check >= 0 && (publish < 0 || publish <= check)) return false;
+  }
+  return requirements.every(rule => steps.some(step => rule.step.test(step)));
 }

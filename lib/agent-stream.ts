@@ -29,6 +29,7 @@ export type AgentStreamOptions = {
   attempts: LiveAttempt[];
   system: string;
   messages: UIMessage[];
+  repairInvalid?: boolean;
   validateReply?: (text: string) => boolean;
   demoReply: () => Promise<string>;
   onModelError?: (label: string, error: unknown) => void;
@@ -48,7 +49,7 @@ export type AgentStreamOptions = {
 // The fenced JSON brief alone runs 800–1,500 tokens, and reasoning tokens count against this cap.
 export const LIVE_MAX_OUTPUT_TOKENS = 6000;
 const DEMO_CHUNK_CHARS = 2048;
-export const LIVE_FALLBACK_NOTICE = "The live model is unavailable right now, so this is the rule-based demo brief.";
+export const LIVE_FALLBACK_NOTICE = "I couldn’t verify an AI answer. This reply uses rules instead.";
 
 export function streamAgentReply(options: AgentStreamOptions): Response {
   const stream = createUIMessageStream({
@@ -89,24 +90,34 @@ async function pipeLiveAttempt(
   let started = alreadyStarted;
   let wroteText = false;
   try {
-    const result = streamText({
+    const messages = await convertToModelMessages(options.messages);
+    const generate = (system: string) => streamText({
       model: attempt.model,
-      system: options.system,
-      messages: await convertToModelMessages(options.messages),
+      system,
+      messages,
       maxOutputTokens: LIVE_MAX_OUTPUT_TOKENS,
-      // One retry per model keeps the worst case (both models down) to a few seconds before the demo.
-      maxRetries: 1,
+      // The bounded repair below replaces SDK retries for Gemini.
+      maxRetries: options.repairInvalid ? 0 : 1,
       abortSignal: options.abortSignal,
       providerOptions: attempt.providerOptions,
       onError: () => {
         // Reported through the error chunk below; avoids a duplicate unhandled log.
       },
     });
+    const result = generate(options.system);
     // A partial plan cannot be recalled after the first token reaches the client.
     if (options.validateReply) {
-      const text = await result.text;
-      if (await result.finishReason !== "stop" || !text.trim() || !options.validateReply(text)) {
-        throw new Error("Unusable plan");
+      let text = await result.text;
+      const reason = await result.finishReason;
+      if (reason !== "stop") throw new Error("Incomplete answer");
+      if (!text.trim() || !options.validateReply(text)) {
+        if (!options.repairInvalid || options.abortSignal?.aborted) throw new Error("Unusable plan");
+        // Retry once from the original input, without replaying untrusted model output.
+        const repair = generate(options.system + "\nThe previous draft failed verification. Rebuild the answer from the user input. Check each required action in the visible proposedSteps titles, in order. Use the active intent, distinct actions, a concrete firstMove and exactly one complete workflow-report block for a plan.");
+        text = await repair.text;
+        if (await repair.finishReason !== "stop" || !text.trim() || !options.validateReply(text)) {
+          throw new Error("Unusable revised plan");
+        }
       }
       await writeText(writer, text, { started, delayMs: 0, source: options.sourceMaterial, id: "live-text", docs: options.docs });
       return { status: "done", started: true };

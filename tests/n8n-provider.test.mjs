@@ -114,3 +114,14 @@ test("Gemini trial stays on the fixed Google model or uses rules", () => {
 test("Vercel cannot enable a local Gemini trial, even with another provider configured", () => {
   assert.equal(liveConfig({ VERCEL: "1", MAPPER_GEMINI_TRIAL: "1", GEMINI_API_KEY: "test", OPENAI_API_KEY: "test" }).mode, "demo");
 });
+
+test("hosted Gemini requires a separate production opt-in and key", () => {
+  const env = { VERCEL: "1", MAPPER_GEMINI_PRODUCTION: "1", GEMINI_API_KEY: "trial", OPENAI_API_KEY: "other" };
+  assert.equal(liveConfig(env).mode, "demo");
+  const production = { ...env, GEMINI_PRODUCTION_API_KEY: "fixture" };
+  assert.equal(liveConfig({ ...production, MAPPER_GEMINI_TRIAL: "1" }).mode, "demo");
+  const config = liveConfig(production);
+  assert.equal(config.provider, "gemini");
+  assert.deepEqual(config.models, ["gemini-3.1-flash-lite"]);
+  assert.equal(config.attempts().length, 1);
+});

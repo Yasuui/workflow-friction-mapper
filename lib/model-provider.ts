@@ -27,13 +27,17 @@ export function liveConfig(env: Env = process.env): LiveConfig {
   // A missing trial key must never route test traffic to a paid fallback.
   const trial = env.MAPPER_GEMINI_TRIAL === "1";
   if (trial && (env.VERCEL === "1" || !env.GEMINI_API_KEY?.trim())) return { mode: "demo" };
-  const baseURL = trial ? "https://generativelanguage.googleapis.com/v1beta/openai/" : env.LLM_BASE_URL?.trim();
-  const compatibleKey = (trial ? env.GEMINI_API_KEY : env.LLM_API_KEY)?.trim();
+  // Production is a separate opt-in. Never promote a trial key or fall through to another provider.
+  const production = env.MAPPER_GEMINI_PRODUCTION === "1";
+  if (production && (trial || !env.GEMINI_PRODUCTION_API_KEY?.trim())) return { mode: "demo" };
+  const gemini = trial || production;
+  const baseURL = gemini ? "https://generativelanguage.googleapis.com/v1beta/openai/" : env.LLM_BASE_URL?.trim();
+  const compatibleKey = (production ? env.GEMINI_PRODUCTION_API_KEY : trial ? env.GEMINI_API_KEY : env.LLM_API_KEY)?.trim();
 
   if (baseURL && compatibleKey) {
-    const primary = trial ? "gemini-3.1-flash-lite" : env.MODEL?.trim();
+    const primary = gemini ? "gemini-3.1-flash-lite" : env.MODEL?.trim();
     if (!primary) return { mode: "demo" };
-    const models = trial ? [primary] : unique([primary, env.FALLBACK_MODEL?.trim()]);
+    const models = gemini ? [primary] : unique([primary, env.FALLBACK_MODEL?.trim()]);
     const provider = providerName(baseURL);
     return {
       mode: "live",

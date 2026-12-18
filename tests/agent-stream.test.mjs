@@ -191,3 +191,19 @@ test("invalid model output never reaches the client before fallback", async () =
   }));
   assert.equal(textOf(message), LIVE_FALLBACK_NOTICE + " Demo brief.");
 });
+
+test("repair runs once and never exposes a rejected draft", async () => {
+  for (const repaired of [true, false]) {
+    const model = textModel("candidate");
+    let checks = 0;
+    let released = 0;
+    const message = await finalMessage(streamAgentReply({
+      attempts: [{ model, label: "trial" }], system: "test", messages: [user],
+      validateReply: () => ++checks === 2 && repaired, repairInvalid: true, demoReply,
+      onDone: () => released++,
+    }));
+    assert.equal(model.doStreamCalls.length, 2);
+    assert.equal(released, 1);
+    assert.equal(textOf(message), repaired ? "candidate" : LIVE_FALLBACK_NOTICE + " Demo brief.");
+  }
+});

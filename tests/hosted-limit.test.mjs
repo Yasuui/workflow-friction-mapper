@@ -30,3 +30,32 @@ test("plans must preserve intent and explicit checks", () => {
   assert.equal(validReply("Which sheet?", "create", ""), true);
   assert.equal(validReply("```workflow-report", "create", ""), false);
 });
+
+test("distinguish explicit safety checks from bypasses and incomplete answers", () => {
+  const plan = (step, intent = "create") => "Try this.\n```workflow-report\n" + JSON.stringify({
+    intent, proposedSteps: [step], firstMove: step,
+  }) + "\n```";
+  const request = "Keep approval manual.";
+  assert.equal(validReply(plan("Never skip manual approval"), "create", request), true);
+  assert.equal(validReply(plan("Start work without manager approval"), "create", request), false);
+  assert.equal(validReply(plan("Request manager approval"), "create", request), true);
+  assert.equal(validReply(plan("Request manager approval"), "create", request + " Confirm kickoff date."), false);
+  assert.equal(validReply(plan("Send") + plan("Send"), "create", ""), false);
+  assert.equal(validReply(plan("Send", null), "improve", ""), false);
+  assert.equal(validReply('{"firstMove":"Send"}', "create", "", true), false);
+  assert.equal(validReply("A draft with no plan", "create", ""), false);
+  assert.equal(validReply("Open the first row.", "create", "", true), true);
+  assert.equal(validReply("X".repeat(20001), "create", "", true), false);
+});
+
+test("reject malformed actions and preserve review before publication", () => {
+  const plan = (...proposedSteps) => "```workflow-report\n" + JSON.stringify({
+    intent: "improve", firstMove: "Inspect responses", proposedSteps,
+  }) + "\n```";
+  const input = "Check for missing answers before publishing.";
+  assert.equal(validReply(plan("Publish totals", "Check for missing answers"), "improve", input), false);
+  assert.equal(validReply(plan("Check for missing answers", "Publish totals"), "improve", input), true);
+  assert.equal(validReply(plan("Flag duplicates"), "improve", "Flag duplicates for manual review."), false);
+  assert.equal(validReply(plan("Flag duplicates", "Perform manual review"), "improve", "Flag duplicates for manual review."), true);
+  assert.equal(validReply(plan({ bad: true }), "improve", ""), false);
+});

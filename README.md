@@ -101,7 +101,15 @@ Use a dedicated **Mapper Gemini Trial** 1Password Environment with `GEMINI_API_K
 
 Choose **Browse templates** to run one of seven samples. Ask “Explain step 1” or send a correction. Escape returns from the map to chat. The sample, chat and attachment contents go to the provider in live mode. Only use synthetic examples in this trial.
 
-The trial flag is disabled on Vercel. Run the local server with `-- --hostname 127.0.0.1 --port 3219` appended to the dev command, then run `node scripts/evaluate-gemini.mjs`. Three synthetic cases check intent, proposed steps, key terms and invented hours. A fallback fails the live check. Inspect plans manually for correctness.
+The trial flag is disabled on Vercel. Run the local server with `-- --hostname 127.0.0.1 --port 3219` appended to the dev command, then run `node scripts/evaluate-gemini.mjs`. Five synthetic workflows plus an explanation and a revision check intent, visible actions, key terms and unsupported hours. A fallback fails the live check. Inspect plans manually for correctness.
+
+### Hosted Gemini release checklist
+
+1. Keep the free trial local. Use a separate, approved Google project with a verified billing limit or quota and review [Gemini terms](https://ai.google.dev/gemini-api/terms) for the intended users and regions. Configuration cannot prove the account tier.
+2. Set up Vercel Firewall SDK rules `mapper-client` and `mapper-total` on a protected preview. Confirm normal requests, a rejected request, missing rules and provider failure. The per-instance limit alone cannot cap global spend.
+3. Inject `GEMINI_PRODUCTION_API_KEY` from a separate **Mapper Gemini Production** 1Password Environment. Set `MAPPER_GEMINI_PRODUCTION=1` and leave the trial flag and alternate providers unset. With no production key or conflicting flags the server uses rules.
+4. Check the returned plan against the original request. Test an attachment, a revision, a failed model call and a manual approval. Reject any plan that loses a required sign-off or invents savings. The status endpoint reports configuration only. Inspect the actual answer for fallback.
+5. For rollback, remove the production key and opt-in flag, leave other providers unset and release through the normal deployment process. Verify the mode endpoint and a synthetic workflow.
 
 ### Alternative gateway
 
@@ -128,7 +136,7 @@ What the tests cover:
 - **API boundary.** The payloads the UI really sends pass. System-role injection, remote file URLs, mislabelled binaries, malformed JSON and oversized bodies are rejected with 4xx, never 500.
 - **Rendering and export.** The pre-rendered shell, file names, SEO routes and the data-URL download path.
 
-Not covered yet: live-model output quality, browser end-to-end tests, and mobile layouts on physical devices.
+For browser checks, run `npm run start -- --hostname 127.0.0.1 --port 3220` after the build with no model credentials. In another terminal run `node scripts/check-journey.mjs` with Chrome installed. It tests retry, walkthrough, canvas edits, returning to chat, revisions and reset at phone and desktop widths. Physical devices and real customer outcomes still need separate testing.
 
 ## Design and audit
 
@@ -143,9 +151,10 @@ Chat + attachments (type and size checked in the browser)
 /api/optimize
   ├─ request guard (lib/optimize-request.ts)  → 400 / 413 / 415 with a readable message
   ├─ no key:  deterministic demo agent, streamed
-  └─ keyed:   gpt-5-mini, PDF text extracted server-side, stated volume passed as arithmetic only
+  └─ live model → hosted and local limits → reviewed documentation and bounded context
+                  → complete response check → one Gemini repair if invalid → rules on failure
       |
-Spoken reply + structured brief (fenced JSON, parsed and validated client-side)
+Chat reply + structured brief → shared walkthrough and canvas steps
       |
 Copy / workflow-optimization-brief.md / .pdf
 ```

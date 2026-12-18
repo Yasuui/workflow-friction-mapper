@@ -10,10 +10,7 @@ export function DocSources({ data }: { data: unknown }) {
     return [{ article, time: checked ? new Date(item.checkedAt) : null }];
   });
   const count = entries.filter((entry) => entry.time).length;
-  if (!entries.length)
-    return (
-      <small className="no-docs">No matching official guide. Check product settings before making changes.</small>
-    );
+  if (!entries.length) return null;
   return (
     <details className="doc-sources">
       <summary>

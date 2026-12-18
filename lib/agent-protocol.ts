@@ -290,7 +290,10 @@ export function parseReportJson(source: string): AgentReport | null {
     const data = JSON.parse(source) as Partial<AgentReport>;
     if (!data || typeof data !== "object") return null;
     const steps = asStringArray(data.steps);
-    const proposedSteps = asStringArray(data.proposedSteps);
+    // Both walkthroughs supply their own step numbers, including after reordering.
+    const proposedSteps = asStringArray(data.proposedSteps).map((step, index) =>
+      step.replace(new RegExp(`^(?:Step\\s+)?${index + 1}[.):]\\s+(?=\\S)`, "i"), ""),
+    );
     const stepTips = Array.isArray(data.stepTips) && data.stepTips.length === proposedSteps.length &&
       data.stepTips.every(tip => typeof tip === "string" && tip.trim())
       ? data.stepTips.map(tip => assistantText(tip)) : undefined;
@@ -583,8 +586,8 @@ function asAutomations(value: unknown): AutomationItem[] {
 // The walkthrough and the model must agree on which step the user sees.
 export function walkthroughSteps(report: AgentReport) {
   const proposed = report.proposedSteps;
-  const useFixes = report.intent !== "create" && report.doThis.length > 0 &&
-    (!proposed.length || proposed.join("\n") === report.steps.join("\n"));
+  const useFixes = report.intent !== "create" && report.doThis?.length > 0 &&
+    (!proposed.length || proposed.join("\n") === report.steps?.join("\n"));
   return useFixes ? report.doThis.map(item => item.action) :
     proposed.length ? proposed : report.firstMove ? [report.firstMove] : [];
 }
@@ -598,4 +601,11 @@ export function assistantText(text: string) {
     .replace(/^```[\w-]*[ \t]*$/gm, "")
     .replace(/`([^`\n]+)`/g, "$1")
     .replace(/\n{3,}/g, "\n\n").trim();
+}
+
+/** The card already renders the full plan. Keep ordinary answers and safety notices intact. */
+export function chatIntro(prose: string, hasPlan: boolean) {
+  const text = assistantText(prose);
+  if (!hasPlan) return text;
+  return text.split(/^(?:[ \t]*(?:\d+[.)]|•)\s+|[ \t]*(?:proposed steps|workflow steps|step tips|steps|build plan|walkthrough)\s*:)/im, 1)[0].trim();
 }

@@ -18,7 +18,7 @@ export function ChatGuide({
   docs?: unknown;
   revision: Revision;
   version: number;
-  open: () => void;
+  open: (step?: number) => void;
   busy: boolean;
 }) {
   const [page, setPage] = useState(0);
@@ -99,7 +99,7 @@ export function ChatGuide({
             <ArrowRight />
           </button>
         )}
-        <button className="control quiet" disabled={busy} onClick={open}>
+        <button className="control quiet" disabled={busy} onClick={() => open(page > 0 && !last ? page - 1 : undefined)}>
           View workflow
         </button>
       </div>

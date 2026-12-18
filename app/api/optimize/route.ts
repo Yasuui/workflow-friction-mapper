@@ -1,5 +1,5 @@
 import { hostedLimit } from "@/lib/hosted-limit";
-import { validReply } from "@/lib/validate-reply";
+import { requiredSteps, validReply } from "@/lib/validate-reply";
 import type { UIMessage } from "ai";
 import { parseWorkflowIntent, splitAgentOutput, walkthroughSteps, SYSTEM_PROMPT } from "@/lib/agent-protocol";
 import { buildDemoReply, collectUserMaterial, readMaterialIntent } from "@/lib/demo-agent";
@@ -31,7 +31,7 @@ export async function POST(req: Request) {
   if (!request.ok) {
     return Response.json({ error: request.error }, { status: request.status });
   }
-  const { messages } = request.value;
+  const messages = request.value.messages.filter(message => message.id !== "agent-greeting" || message.role !== "assistant");
   const intent = readMaterialIntent(messages, request.value.intent);
   // Each PDF is parsed once per request, then shared by the rules and the model prompt.
   const extractPdf = memoize(extractPdfFromDataUrl);
@@ -65,11 +65,13 @@ export async function POST(req: Request) {
             sensitivity: facts.sensitivity ?? "internal",
           }).annualManualHours} hours/year. Use only if those figures were provided.`
         : " No volume was stated. Do not invent hours.";
-    const intentNote = ` Active intent: ${parseWorkflowIntent(intent) ?? "improve"}. In every report set the JSON intent to "${intent}", overriding the example. Include explicit duplicate checks and manual approval gates as named proposed steps whenever requested.`;
+    const required = requiredSteps(material).map(rule => rule.instruction).join(" ");
+    const intentNote = ` Active intent: ${parseWorkflowIntent(intent) ?? "improve"}. In every report set the JSON intent to "${intent}", overriding the example. Write 2–8 short, distinct proposedSteps. Preserve explicit tools, recipients, deadlines and outcomes in those titles. ${required}`;
 
     return streamAgentReply({
       attempts: config.attempts(),
-      validateReply: text => validReply(text, intent, material, messages.some(message => message.role === "assistant")),
+      repairInvalid: config.provider === "gemini",
+      validateReply: text => validReply(text, intent, material, messages.slice(0, -1).some(message => message.role === "user")),
       system: `${SYSTEM_PROMPT.replace('"intent":"improve"', JSON.stringify({ intent }).slice(1, -1))}${intentNote}${localNote}
 ${docs.references.length ? "" : setupContext(material)}
 Today (UTC): ${new Date().toISOString().slice(0,10)}. For future reminders use the next applicable date.

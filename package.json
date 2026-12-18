@@ -35,6 +35,7 @@
     "@types/react-dom": "19.2.3",
     "eslint": "9.39.4",
     "eslint-config-next": "^16.2.12",
+    "playwright-core": "^1.64.0",
     "tailwindcss": "4.2.1",
     "typescript": "5.9.3"
   },

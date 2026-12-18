@@ -46,3 +46,23 @@ test("ideas skip existing steps and insert once without losing progress", () => 
   assert.equal(addIdea(next, 1, "flag"), next);
   assert.equal(addIdea(next, 10, "Review"), next);
 });
+
+test("the canvas starts on the same improvements as the chat walkthrough", () => {
+  const report = parseReportJson(JSON.stringify({
+    intent: "improve", steps: ["Paste rows"], proposedSteps: ["Paste rows"],
+    doThis: [{action:"Check duplicates",why:"Avoid rework",example:"Match IDs"}],
+  }));
+  assert.deepEqual(initialRoute(report).map(step => step.text), ["Check duplicates"]);
+});
+
+test("plan titles stay unnumbered after editing and generic kickoffs don't prescribe a tool", async () => {
+  const { chatIntro } = await import("../lib/agent-protocol.ts");
+  const report = parseReportJson(JSON.stringify({
+    intent: "create", firstMove: "Collect the brief", proposedSteps: ["1. Collect the brief", "Step 2: Confirm kickoff", "3.5 hours later"],
+  }));
+  assert.deepEqual(initialRoute(report).map(step => step.text), ["Collect the brief", "Confirm kickoff", "3.5 hours later"]);
+  const prose = "Keep approval manual.\n\nStep tips:\n1. Collect the brief";
+  assert.equal(chatIntro(prose, true), "Keep approval manual.");
+  assert.equal(chatIntro(prose, false), prose);
+  assert.equal(setupGuide("Client kickoff", "Collect the brief and confirm kickoff."), null);
+});
