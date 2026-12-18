@@ -7,6 +7,7 @@ import {
   Clipboard,
   Download,
   FileText,
+  Gauge,
   Lightbulb,
   ListChecks,
   Workflow,
@@ -14,8 +15,11 @@ import {
 import { Sheet } from "./Sheet";
 import { RouteMap } from "@/components/RouteMap";
 import { Lookout } from "@/components/Lookout";
+import { ImpactReport } from "@/components/ImpactReport";
+import { computeImpact, formatMinutes, formatNumber, formatRange, type AuditIntake } from "@/lib/audit-model";
+import type { IntakeStage } from "@/components/AuditIntake";
 import { routeTitle, setupGuide, workflowIdeas, type WorkingPlan } from "@/lib/route-plan";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   BRIEF_N8N_FILENAME,
   briefKicker,
@@ -84,11 +88,15 @@ export function ReportCard({
   createdAt,
   usedExample,
   onRefine,
+  onSharpen,
   version,
   plan,
   savePlan,
+  audit,
 }: {
+  audit?: AuditIntake;
   onRefine: () => void;
+  onSharpen?: (intake: AuditIntake, stage: IntakeStage) => void;
   version: number;
   plan?: WorkingPlan;
   savePlan: (plan: WorkingPlan) => void;
@@ -97,7 +105,7 @@ export function ReportCard({
   createdAt: string;
   usedExample: boolean;
 }) {
-  const [view, switchView] = useState<"steps" | "ideas" | "plan" | "evidence">("steps");
+  const [view, switchView] = useState<"impact" | "steps" | "ideas" | "plan" | "evidence">(audit ? "impact" : "steps");
   const [exporting, setExporting] = useState(false);
   const ideas = workflowIdeas(report);
   const [copyStatus, setCopyStatus] = useState("Copy");
@@ -120,9 +128,13 @@ export function ReportCard({
   const countKind = (kind: EvidenceKind) =>
     [...report.friction, ...report.bottlenecks].filter((item) => item.kind === kind).length;
 
-  const headline = routeTitle(source || report.steps.join(" ") || subtitle);
+  const headline = audit?.title.trim() || routeTitle(source || report.steps.join(" ") || subtitle);
   const guide = setupGuide(headline, source);
   const concern = report.bottlenecks[0] ?? report.friction[0];
+  // An audit's numbers come from the person's inputs; the header uses them, not the model's guess.
+  const impact = useMemo(() => (audit ? computeImpact(audit, report.firstMove) : null), [audit, report.firstMove]);
+  const lever = impact?.levers.find((item) => item.steps.length);
+  const move = stripKindPrefix(report.firstMove);
 
   useEffect(() => {
     if (copyStatus === "Copy") return;
@@ -204,12 +216,29 @@ export function ReportCard({
               <p>
                 {usedExample ? "Example" : "Based on your input"} ·{" "}
                 {report.intent === "create" || report.proposedSteps.join("\n") !== report.steps.join("\n") && report.proposedSteps.length > 0 ? "Suggested plan" : "Current process"}
-                {report.hours.annualManual != null && (
+                {impact ? (
+                  <>
+                    {" "}· {impact.steps.length} steps
+                    {impact.minutesPerRun > 0 && <> · {formatMinutes(impact.minutesPerRun)} a run</>}
+                    {impact.hoursPerYear != null && <> · {formatNumber(impact.hoursPerYear)} h a year</>}
+                  </>
+                ) : report.hours.annualManual != null && (
                   <> · {formatHours(report.hours.annualManual)} manual hrs/year</>
                 )}
               </p>
             </div>
-            {(abstained || report.intent !== "create" || report.firstMove) && (
+            {impact && !abstained && (move || lever) ? (
+              <div className="prescription is-start">
+                <span className="folio">Start here</span>
+                <h3>{move || lever?.how}</h3>
+                {lever && (
+                  <p>
+                    Biggest lever: {lever.title.toLowerCase()} on {lever.steps[0]}
+                    {impact.runsPerWeek != null && lever.hoursHigh > 0 && <> · {formatRange({ low: lever.hoursLow, high: lever.hoursHigh })} h a year</>}
+                  </p>
+                )}
+              </div>
+            ) : (abstained || report.intent !== "create" || report.firstMove) && (
               <div className="prescription">
                 <span className="folio">
                   {abstained ? "More detail needed" : concern ? "Possible bottleneck" : "Recommended move"}
@@ -223,6 +252,12 @@ export function ReportCard({
           </div>
           <div className="workspace-nav">
             <nav aria-label="Workspace views">
+              {audit && (
+                <button aria-pressed={view === "impact"} onClick={() => switchView("impact")}>
+                  <Gauge />
+                  Impact
+                </button>
+              )}
               <button aria-pressed={view === "steps"} onClick={() => switchView("steps")}>
                 <ListChecks />
                 Workflow
@@ -254,6 +289,9 @@ export function ReportCard({
               <span>Export report</span>
             </button>
           </div>
+          {view === "impact" && audit && (
+            <ImpactReport intake={audit} headline={headline} firstMove={report.firstMove} usedExample={usedExample} onRefine={onRefine} onSharpen={onSharpen} />
+          )}
           {(view === "steps" || view === "ideas") && !abstained && (
             <RouteMap
               key={view}

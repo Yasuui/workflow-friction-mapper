@@ -1,7 +1,7 @@
 "use client";
 
 import { Sheet } from "./Sheet";
-import { LayoutGrid, ArrowRight, ArrowUp, BookOpen, ClipboardList as BriefIcon, FileSpreadsheet, GraduationCap, Handshake, ListChecks, Mail, MessagesSquare, Paperclip as ClipIcon, Plus as PlusIcon, UserPlus } from "lucide-react";
+import { LayoutGrid, ArrowRight, Compass, PenLine, Wrench, ArrowUp, BookOpen, ClipboardList as BriefIcon, FileSpreadsheet, GraduationCap, Handshake, ListChecks, Mail, MessagesSquare, Paperclip as ClipIcon, Plus as PlusIcon, UserPlus } from "lucide-react";
 import { DocSources } from "./DocSources";
 import { ChatGuide } from "./ChatGuide";
 import { writingTip } from "@/lib/guidance";
@@ -13,6 +13,10 @@ import { DefaultChatTransport, type UIMessage } from "ai";
 import { FlowMark } from "@/components/FlowMark";
 import { StickerAgent, type StickerMood } from "@/components/StickerAgent";
 import { BriefCanvas, type Revision } from "@/components/BriefCanvas";
+import { AuditIntake, type IntakeStage } from "@/components/AuditIntake";
+import { AuditProgress, type AnalysisStage } from "@/components/AuditProgress";
+import { auditSummary, emptyIntake, intakeToPrompt, contextScore, type AuditIntake as Intake, type AuditMode } from "@/lib/audit-model";
+import { SHOWCASE_DESCRIPTION, SHOWCASE_REPORT, SHOWCASE_TEMPLATE, cloneTemplate } from "@/lib/audit-templates";
 import {
   AGENT_GREETING,
   chatIntro,
@@ -158,8 +162,19 @@ export function WorkflowChat() {
   return <Conversation key={session} restart={() => setSession(value => value + 1)} />;
 }
 
+const EXAMPLE_ID = "example-invoices";
+
+function stamp(): string {
+  return new Date().toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+}
+
 function Conversation({ restart }: { restart: () => void }) {
   const sending = useRef(false);
+  // The guided intake replaces the start screen while open; the submitted intake rides along
+  // with every report in this conversation so the Impact view can compute from it.
+  const [auditDraft, setAuditDraft] = useState<{ intake: Intake; usedTemplate: boolean; stage?: IntakeStage } | null>(null);
+  const auditRef = useRef<Intake | null>(null);
+  const openOnFinish = useRef(false);
   const [preparing, setPreparing] = useState(false);
   const [retry, setRetry] = useState(false);
   const [draft, setDraft] = useState("");
@@ -174,6 +189,11 @@ function Conversation({ restart }: { restart: () => void }) {
   const [templates, setTemplates] = useState(false);
   const [requestedStep, setRequestedStep] = useState<number>();
   const [reviewing, setReviewing] = useState(false);
+  // A submitted intake waits on its own screen, not in the transcript, until the report opens.
+  const [analysing, setAnalysing] = useState<Intake | null>(null);
+  const [analysisStage, setAnalysisStage] = useState<AnalysisStage>("sending");
+  // Intake prompts are long and machine-shaped; the transcript shows a short summary instead.
+  const [auditPrompts, setAuditPrompts] = useState<Record<string, Intake>>({});
   const backButton = useRef<HTMLButtonElement>(null);
   function backToChat() {
     setReviewing(false);
@@ -188,6 +208,11 @@ function Conversation({ restart }: { restart: () => void }) {
 
   const { messages, sendMessage, regenerate, status, stop } = useChat({
     transport: CHAT_TRANSPORT,
+    onData: (part) => {
+      if (part.type !== "data-stage") return;
+      const stage = (part.data as { stage?: unknown } | undefined)?.stage;
+      if (stage === "drafting" || stage === "checking") setAnalysisStage(stage);
+    },
     onError: (failure) => {
       setRetry(true);
       setError(readableChatError(failure));
@@ -200,14 +225,26 @@ function Conversation({ restart }: { restart: () => void }) {
       }
       if (isError) return;
       setRetry(false);
+      // Whatever came back, the wait is over: a report opens below, anything else reads in chat.
+      setAnalysing(null);
       const source = userSourceOf(all);
       const report = splitAgentOutput(textOf(message), source).report;
-      if (!report) return;
-      const snapshot = { id: message.id, report, source, usedExample: usedExampleRef.current, createdAt: new Date().toLocaleString(undefined, {
-        month: "short", day: "numeric", hour: "numeric", minute: "2-digit"
-      }) };
+      if (!report) {
+        openOnFinish.current = false;
+        return;
+      }
+      const snapshot: Revision = {
+        id: message.id, report, source, usedExample: usedExampleRef.current, createdAt: stamp(),
+        ...(auditRef.current ? { audit: auditRef.current } : {}),
+      };
       setSnapshots((previous) => ({ ...previous, [message.id]: snapshot }));
       setCanvas(snapshot);
+      if (openOnFinish.current) {
+        // A guided audit lands straight on its Impact view.
+        openOnFinish.current = false;
+        setRequestedStep(undefined);
+        setReviewing(true);
+      }
 
       captureProductEvent("analysis_completed", {
         ...resultContextFromAgent(report),
@@ -276,6 +313,10 @@ function Conversation({ restart }: { restart: () => void }) {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [reviewing]);
+
+  // Text arriving means the checked reply is being written out.
+  const lastText = messages.length ? textOf(messages[messages.length - 1]) : "";
+  const stage: AnalysisStage = status === "streaming" && messages[messages.length - 1]?.role === "assistant" && lastText ? "writing" : analysisStage;
 
   const waitingForToken = useMemo(() => {
     if (status === "submitted") return true;
@@ -376,6 +417,70 @@ function Conversation({ restart }: { restart: () => void }) {
     setCanvas(snapshots[id]);
     setReviewing(true);
     requestAnimationFrame(() => backButton.current?.focus({preventScroll:true}));
+  }
+
+  function openAudit(auditMode: AuditMode, from?: Intake) {
+    captureProductEvent("entry_selected", { entry: auditMode });
+    setError("");
+    setReviewing(false);
+    setAuditDraft({ intake: from ?? emptyIntake(auditMode), usedTemplate: Boolean(from) });
+    requestAnimationFrame(() => logRef.current?.scrollTo({ top: 0 }));
+  }
+
+  function openExample() {
+    captureProductEvent("entry_selected", { entry: "example" });
+    const example: Revision = {
+      id: EXAMPLE_ID, report: SHOWCASE_REPORT, source: SHOWCASE_DESCRIPTION, usedExample: true,
+      createdAt: "Worked example", audit: cloneTemplate(SHOWCASE_TEMPLATE),
+    };
+    setRequestedStep(undefined);
+    setCanvas(example);
+    setReviewing(true);
+    requestAnimationFrame(() => backButton.current?.focus({ preventScroll: true }));
+  }
+
+  function submitAudit(intake: Intake, usedTemplate: boolean) {
+    captureProductEvent("intake_submitted", { audit_mode: intake.mode, context_band: contextScore(intake).band, used_template: usedTemplate });
+    auditRef.current = intake;
+    openOnFinish.current = true;
+    const resolved = intake.mode === "build" ? "create" : "improve";
+    const prompt = intakeToPrompt(intake);
+    setAuditPrompts(current => ({ ...current, [prompt.trim()]: intake }));
+    setAuditDraft(null);
+    setAnalysisStage("sending");
+    setAnalysing(intake);
+    setReviewing(false);
+    requestAnimationFrame(() => logRef.current?.scrollTo({ top: 0 }));
+    void submitConversation(prompt, [], resolved);
+  }
+
+  function retryAudit() {
+    setAnalysisStage("sending");
+    openOnFinish.current = true;
+    void retryLast();
+  }
+
+  /** Back to the intake with what the person entered (or adjusted on the report), at a chosen stage. */
+  function editAudit(from: Intake, at: IntakeStage = "steps") {
+    if (busy) void stop();
+    setAnalysing(null);
+    setError("");
+    setRetry(false);
+    openOnFinish.current = false;
+    setReviewing(false);
+    setAuditDraft({ intake: from, usedTemplate: true, stage: at });
+    requestAnimationFrame(() => logRef.current?.scrollTo({ top: 0 }));
+  }
+
+  function cancelAudit(stage: IntakeStage) {
+    if (auditDraft) captureProductEvent("intake_abandoned", { audit_mode: auditDraft.intake.mode, intake_stage: stage });
+    setAuditDraft(null);
+    // Leaving an edit started from a report goes back to that report.
+    if (hasUser && canvas) {
+      setReviewing(true);
+      return;
+    }
+    requestAnimationFrame(() => composerRef.current?.focus({ preventScroll: true }));
   }
 
   function reset() {
@@ -513,25 +618,90 @@ function Conversation({ restart }: { restart: () => void }) {
 
       <div className={`studio-panes ${reviewing ? "has-canvas" : hasUser ? "chat-page" : ""}`}>
         <section className="conversation" aria-label="Conversation with Mapper">
-          {canvas && <BriefCanvas revision={canvas} version={activeVersion} onRefine={backToChat}
+          {canvas && <BriefCanvas revision={canvas} version={canvas.id === EXAMPLE_ID ? 1 : activeVersion}
+            onRefine={canvas.id === EXAMPLE_ID ? () => openAudit("fix", cloneTemplate(SHOWCASE_TEMPLATE)) : backToChat}
+            onSharpen={canvas.id === EXAMPLE_ID ? undefined : editAudit}
             showing={reviewing} requestedStep={requestedStep} onPlanChange={() => setRequestedStep(undefined)}/>}
           <div id="workflow-history" className="thread" hidden={reviewing} ref={logRef} onScroll={onThreadScroll} role="log" aria-live="polite" aria-label="Workflow conversation">
             <div className="thread-inner">
-              {starting ? (
+              {analysing ? (
+                <AuditProgress
+                  intake={analysing}
+                  stage={stage}
+                  live={mode !== "demo"}
+                  error={busy ? "" : error}
+                  onStop={() => void stop()}
+                  onRetry={retryAudit}
+                  onEdit={() => editAudit(analysing)}
+                />
+              ) : auditDraft ? (
+                <AuditIntake
+                  key={`${auditDraft.stage ?? "start"}-${auditDraft.intake.title}`}
+                  initial={auditDraft.intake}
+                  initialStage={auditDraft.stage}
+                  usedTemplate={auditDraft.usedTemplate}
+                  live={mode !== "demo"}
+                  busy={busy}
+                  onSubmit={submitAudit}
+                  onCancel={cancelAudit}
+                  returnLabel={hasUser && canvas ? "Back to report" : undefined}
+                />
+              ) : starting ? (
                 <section className="empty-state" aria-labelledby="empty-title">
                   <div className="empty-head">
 
                     <h1 id="empty-title">What would you like to make easier?</h1>
                     <p>{AGENT_GREETING}</p>
                   </div>
+                  <nav className="entry-paths" aria-label="Ways to start">
+                    <button type="button" className="entry-path is-primary" onClick={() => openAudit("fix")}>
+                      <span className="entry-icon" aria-hidden="true"><Wrench /></span>
+                      <span className="entry-copy">
+                        <strong>Fix a frustrating process</strong>
+                        <small>Map the steps, time and handoffs. Get a costed plan and KPIs.</small>
+                      </span>
+                      <span className="entry-meta">About 3 min</span>
+                    </button>
+                    <button type="button" className="entry-path" onClick={() => openAudit("build")}>
+                      <span className="entry-icon" aria-hidden="true"><PenLine /></span>
+                      <span className="entry-copy">
+                        <strong>Build a workflow from scratch</strong>
+                        <small>Design a new process with owners, checks and a first step.</small>
+                      </span>
+                      <span className="entry-meta">About 2 min</span>
+                    </button>
+                    <button type="button" className="entry-path" onClick={openExample}>
+                      <span className="entry-icon" aria-hidden="true"><Compass /></span>
+                      <span className="entry-copy">
+                        <strong>Explore a real example</strong>
+                        <small>Invoice processing, 4 hours a week, mapped end to end. Try the sliders.</small>
+                      </span>
+                      <span className="entry-meta">Instant</span>
+                    </button>
+                  </nav>
+                  <p className="entry-divider"><span>or describe it in your own words</span></p>
                   {composer}
                   {!draft.trim() && !pendingFiles.length && <div className="starter-chips">
                     <button type="button" onClick={() => setTemplates(true)}><LayoutGrid/>Browse templates</button>
                   </div>}
                 </section>
               ) : null}
-              {thread.map((message, index) => {
+              {!analysing && !auditDraft && thread.map((message, index) => {
                 const raw = textOf(message);
+                const fromAudit = message.role === "user" ? auditPrompts[raw.trim()] : undefined;
+                if (fromAudit) {
+                  return (
+                    <article key={message.id} className="turn user">
+                      <div className="turn-body">
+                        <button type="button" className="bubble user audit-sent" onClick={() => editAudit(fromAudit)}
+                          aria-label={`Edit the inputs for ${fromAudit.title.trim() || "this audit"}`}>
+                          <strong>{fromAudit.title.trim() || "Workflow audit"}</strong>
+                          <small>{auditSummary(fromAudit)} · Edit inputs</small>
+                        </button>
+                      </div>
+                    </article>
+                  );
+                }
                 const parsed = message.role === "assistant" ? splitAgentOutput(raw) : { prose: raw, report: null, streamingFence: false };
                 const visible = parsed.report && !parsed.report.missing.includes("manual-step")
                   ? [...walkthroughSteps(parsed.report), ...(parsed.report.stepTips ?? [])] : [];
@@ -578,7 +748,7 @@ function Conversation({ restart }: { restart: () => void }) {
                   </article>
                 );
               })}
-              {waitingForToken ? (
+              {waitingForToken && !analysing && !auditDraft ? (
                 <article className="turn assistant thinking-turn">
                   <StickerAgent mood="thinking" size="sm" />
                   <div className="bubble assistant thinking-bubble">
@@ -591,7 +761,7 @@ function Conversation({ restart }: { restart: () => void }) {
             {starting && <Lookout />}
           </div>
 
-          {!starting && !reviewing && composer}
+          {!starting && !reviewing && !analysing && !auditDraft && composer}
         </section>
       </div>
     </>

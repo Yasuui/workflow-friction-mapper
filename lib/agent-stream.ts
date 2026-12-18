@@ -44,6 +44,22 @@ export type AgentStreamOptions = {
   docs?: DocStatus[];
   /** Runs once the stream has fully ended, however it ended. */
   onDone?: () => void;
+  /** One content-free record per request: how the answer was produced and how long it took. */
+  onOutcome?: (outcome: StreamOutcome) => void;
+};
+
+export type FailureReason = "incomplete" | "invalid" | "empty" | "aborted" | "provider";
+
+export type StreamOutcome = {
+  /** live: first draft passed. repaired: the one repair passed. fallback: rules answered. interrupted: failed after text reached the client. */
+  outcome: "live" | "repaired" | "fallback" | "interrupted";
+  /** The attempt that answered or failed last; "none" when no live model was configured. */
+  model: string;
+  /** Model generations started, repairs included. */
+  generations: number;
+  latencyMs: number;
+  /** Why the last live attempt failed, as a fixed category. Never the provider's message. */
+  reason?: FailureReason;
 };
 
 // The fenced JSON brief alone runs 800–1,500 tokens, and reasoning tokens count against this cap.
@@ -66,16 +82,26 @@ export function streamAgentReply(options: AgentStreamOptions): Response {
 
 async function runAttempts(options: AgentStreamOptions, writer: UIMessageStreamWriter) {
     let started = false;
+    const began = Date.now();
+    let generations = 0;
+    let model = "none";
+    let reason: FailureReason | undefined;
+    const report = (outcome: StreamOutcome["outcome"]) =>
+      options.onOutcome?.({ outcome, model, generations, latencyMs: Date.now() - began, ...(reason ? { reason } : {}) });
     for (const attempt of options.attempts) {
       const outcome = await pipeLiveAttempt(attempt, options, writer, started);
       started = started || outcome.started;
-      if (outcome.status === "done") return;
+      generations += outcome.generations;
+      model = attempt.label;
+      reason = outcome.reason;
+      if (outcome.status === "done") return report(outcome.repaired ? "repaired" : "live");
       if (options.abortSignal?.aborted && outcome.status === "failed-early") break;
       if (outcome.status === "failed-midstream") {
         writer.write({ type: "error", errorText: "The reply was interrupted. Try again." });
-        return;
+        return report("interrupted");
       }
     }
+    if (options.attempts.length > 0) report("fallback");
     const demo = await options.demoReply();
     const notice = options.attempts.length > 0 ? `${LIVE_FALLBACK_NOTICE} ` : "";
     await writeText(writer, `${notice}${demo}`, { started, delayMs: options.delayMs ?? 0, source: options.sourceMaterial });
@@ -86,41 +112,51 @@ async function pipeLiveAttempt(
   options: AgentStreamOptions,
   writer: UIMessageStreamWriter,
   alreadyStarted: boolean,
-): Promise<{ status: "done" | "failed-early" | "failed-midstream"; started: boolean }> {
+): Promise<{ status: "done" | "failed-early" | "failed-midstream"; started: boolean; generations: number; repaired?: boolean; reason?: FailureReason }> {
   let started = alreadyStarted;
   let wroteText = false;
+  let generations = 0;
   try {
     const messages = await convertToModelMessages(options.messages);
-    const generate = (system: string) => streamText({
-      model: attempt.model,
-      system,
-      messages,
-      maxOutputTokens: LIVE_MAX_OUTPUT_TOKENS,
-      // The bounded repair below replaces SDK retries for Gemini.
-      maxRetries: attempt.repairInvalid ? 0 : 1,
-      abortSignal: options.abortSignal,
-      providerOptions: attempt.providerOptions,
-      onError: () => {
-        // Reported through the error chunk below; avoids a duplicate unhandled log.
-      },
-    });
+    const generate = (system: string) => {
+      generations += 1;
+      // A verified reply is held back until it is complete, which can take a while. Tell the
+      // page what is happening meanwhile. Transient parts never enter the message history,
+      // so a failed attempt still leaves nothing half-written.
+      if (options.validateReply) {
+        writer.write({ type: "data-stage", data: { stage: generations === 1 ? "drafting" : "checking" }, transient: true });
+      }
+      return streamText({
+        model: attempt.model,
+        system,
+        messages,
+        maxOutputTokens: LIVE_MAX_OUTPUT_TOKENS,
+        // The bounded repair below replaces SDK retries for Gemini.
+        maxRetries: attempt.repairInvalid ? 0 : 1,
+        abortSignal: options.abortSignal,
+        providerOptions: attempt.providerOptions,
+        onError: () => {
+          // Reported through the error chunk below; avoids a duplicate unhandled log.
+        },
+      });
+    };
     const result = generate(options.system);
     // A partial plan cannot be recalled after the first token reaches the client.
     if (options.validateReply) {
       let text = await result.text;
       const reason = await result.finishReason;
-      if (reason !== "stop") throw new Error("Incomplete answer");
+      if (reason !== "stop") throw new StreamFailure("incomplete");
       if (!text.trim() || !options.validateReply(text)) {
-        if (!attempt.repairInvalid || options.abortSignal?.aborted) throw new Error("Unusable plan");
+        if (!attempt.repairInvalid || options.abortSignal?.aborted) throw new StreamFailure("invalid");
         // Retry once from the original input, without replaying untrusted model output.
         const repair = generate(options.system + "\nThe previous draft failed verification. Rebuild the answer from the user input. Check each required action in the visible proposedSteps titles, in order. Use the active intent, distinct actions, a concrete firstMove and exactly one complete workflow-report block for a plan.");
         text = await repair.text;
         if (await repair.finishReason !== "stop" || !text.trim() || !options.validateReply(text)) {
-          throw new Error("Unusable revised plan");
+          throw new StreamFailure("invalid");
         }
       }
       await writeText(writer, text, { started, delayMs: 0, source: options.sourceMaterial, id: "live-text", docs: options.docs });
-      return { status: "done", started: true };
+      return { status: "done", started: true, generations, repaired: generations > 1 };
     }
     // Hold everything until the first real token, so a model that fails early leaves nothing
     // half-written (no dangling start or text-start) before the next attempt or the demo.
@@ -144,11 +180,20 @@ async function pipeLiveAttempt(
       }
       writer.write(chunk);
     }
-    if (!wroteText) throw new Error("The model returned no text.");
-    return { status: "done", started };
+    if (!wroteText) throw new StreamFailure("empty");
+    return { status: "done", started, generations };
   } catch (error) {
     options.onModelError?.(attempt.label, error);
-    return { status: wroteText ? "failed-midstream" : "failed-early", started };
+    const reason: FailureReason = error instanceof StreamFailure ? error.reason : options.abortSignal?.aborted ? "aborted" : "provider";
+    return { status: wroteText ? "failed-midstream" : "failed-early", started, generations, reason };
+  }
+}
+
+class StreamFailure extends Error {
+  readonly reason: FailureReason;
+  constructor(reason: FailureReason) {
+    super(`Model answer failed: ${reason}`);
+    this.reason = reason;
   }
 }
 

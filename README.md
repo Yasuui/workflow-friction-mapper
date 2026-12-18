@@ -14,13 +14,14 @@ Built by [Yonis Diriye](https://www.linkedin.com/in/yonisdiriye/).
 
 | Part | State |
 | --- | --- |
-| Public site | Live on Vercel, running in **demo mode** |
-| Demo agent | Deterministic: rule-based step extraction and evidence labelling, covered by tests |
-| Live model path | Gemini 3.1 Flash-Lite tested locally on synthetic examples. **Disabled in production** |
+| Public site | Live on Vercel |
+| Live model path | **Live in production**: Gemini 3.1 Flash-Lite through Vercel AI Gateway (OIDC), with one repair attempt and rules as fallback. Each request logs a content-free outcome line |
+| Demo agent | Deterministic: rule-based step extraction and evidence labelling, covered by tests. Answers whenever the model fails or is not configured |
+| Impact model | Deterministic, in the browser: time, cost, handoffs, flow efficiency and saving ranges computed only from what the person enters |
 | API boundary | Validated: roles, part types, sizes and inline attachments are checked before any parsing or model call |
 | Users | No accounts, no stored workflow data |
 
-What this is not yet: a measured product. There are no outcome metrics beyond opt-in usefulness feedback, and the live model has not been graded.
+What this is not yet: a measured product. The guided-intake funnel events exist, but PostHog delivery in production is unverified, Vercel Web Analytics and Speed Insights are off (metered), and the live model has not been graded.
 
 Vercel live requests require two [Firewall SDK rules](https://vercel.com/docs/vercel-firewall/vercel-waf/rate-limiting-sdk), `mapper-client` per client and `mapper-total` under a shared key. Missing rules or timeouts fall back to rules. Configure both, set a provider budget and test on a protected preview before enabling public traffic. Request limits do not cap token costs or retries. The local key is not a production deployment or evidence of model quality.
 
@@ -30,10 +31,11 @@ Teams often automate a process before they understand it. This agent is the firs
 
 ## How it works
 
-1. **Start a conversation.** Describe a goal or bottleneck, or choose a fictional sample from Browse templates.
-2. **Read what you share.** Text, Markdown, CSV, JSON, and PDF text go to the optimizer. Images go to the live model when a key is present.
-3. **Try the first action.** Walk me through it shows one example at a time. View workflow opens that version’s editable checklist. Back to chat returns to the conversation for questions and corrections. Claims are facts from your material or labeled inferences — no invented hours or tools.
-4. **Take it with you.** Copy, download Markdown (`workflow-optimization-brief.md`), PDF (`workflow-optimization-brief.pdf`), or an inert **n8n workflow scaffold** (`workflow-scaffold.n8n.json`): one placeholder node per plan step, named by what it does, with notes for review, failure handling and launch tests. Example: [`docs/n8n/example-data-review.n8n.json`](docs/n8n/example-data-review.n8n.json).
+1. **Pick a way in.** *Fix a frustrating process* and *Build a workflow from scratch* open a three-stage guided intake (describe → steps → context). Mapper splits the description into steps, guesses each step's kind (data entry, chasing, handoff, checking, rework, approval, work) and owner, and a live preview shows the numbers filling in as context improves. *Explore a real example* opens a worked invoice audit instantly, with no model call. You can still describe anything in your own words, or choose a sample from Browse templates.
+2. **Read the Impact view.** Hands-on time per run, hours and cost a year, a reclaimable range, flow efficiency, handoffs and payback; where the time goes by step and by kind; the biggest changes first; what stays human; one thing to do today; a 30-day plan; and success metrics with a baseline and target. Sliders re-run the numbers without another model call. Every figure comes from the person's inputs; saving ranges are labelled planning assumptions per kind of change.
+3. **Read what you share.** Text, Markdown, CSV, JSON, and PDF text go to the optimizer. Images go to the live model when a key is present.
+4. **Try the first action.** Walk me through it shows one example at a time. View workflow opens that version’s editable checklist. Back to chat returns to the conversation for questions and corrections. Claims are facts from your material or labeled inferences — no invented hours or tools.
+5. **Take it with you.** From Impact: copy a short summary or download `friction-report.md`. From the plan: copy, download Markdown (`workflow-optimization-brief.md`), PDF (`workflow-optimization-brief.pdf`), or an inert **n8n workflow scaffold** (`workflow-scaffold.n8n.json`): one placeholder node per plan step, named by what it does, with notes for review, failure handling and launch tests. Example: [`docs/n8n/example-data-review.n8n.json`](docs/n8n/example-data-review.n8n.json).
 
 Without a model key the UI runs in **demo mode** (the rule-based agent, grounded in what you typed). With `OPENAI_API_KEY`, `/api/optimize` uses **gpt-5-mini** (`MODEL`, fallback `gpt-4.1-mini`). Set `LLM_BASE_URL`, `LLM_API_KEY` and `MODEL` to use any OpenAI-compatible endpoint instead, including free and low-cost models. See [`.env.example`](.env.example) and [`lib/model-provider.ts`](lib/model-provider.ts).
 

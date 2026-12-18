@@ -17,6 +17,13 @@ Every event also includes `traffic_class` (`organic` or `verification`) and `ana
 | `analysis_reset` | confidence and score bands | Re-analysis intent |
 | `feedback_submitted` | structured usefulness and reason categories, confidence and score bands | Direct usefulness evidence |
 | `contact_clicked` | fixed destination category | High-intent portfolio contact signal |
+| `entry_selected` | `entry` (`fix`, `build`, `example`) | Which way in people choose |
+| `intake_submitted` | `audit_mode`, `context_band`, `used_template` | Guided-intake completion and context quality |
+| `intake_abandoned` | `audit_mode`, `intake_stage` (`describe`, `steps`, `context`) | Where the intake loses people |
+| `impact_viewed` | `audit_mode`, `context_band`, `used_example` | Reach of the quantified report |
+| `impact_exported` | `audit_mode`, `export_format` (`markdown`, `summary`) | Value strong enough to take away |
+
+None of these carry a title, description, step name, owner, tool, minute count or money figure. The sanitizer drops any key or value outside the allowlist.
 
 ## Portfolio KPIs
 
@@ -30,6 +37,13 @@ Use a trailing 30-day window unless a claim states otherwise.
 - **Top friction signal:** share of completed analyses where `primary_opportunity` is `named` (an enum, never report wording).
 - **Input quality mix:** distribution of `input_confidence`.
 - **Acquisition mix:** distribution of `acquisition_source`.
+- **Intake completion:** `intake_submitted` divided by `entry_selected` with `entry` `fix` or `build`.
+- **Intake drop-off:** `intake_abandoned` by `intake_stage`.
+- **Report takeaway rate:** unique visitors with `impact_exported` divided by unique visitors with `impact_viewed`, split by `used_example`.
+
+## Model reliability (server logs, not analytics)
+
+`/api/optimize` writes one line per model request: `[optimize] outcome=<live|repaired|fallback|interrupted> model=<label> generations=<n> latency_ms=<n> reason=<incomplete|invalid|empty|aborted|provider>`. It never includes prompt, reply or provider error text. Chart repair, fallback and interruption rates and p50/p95 latency from Vercel logs or a log drain.
 
 Every public claim must include its date range and sample size. Do not present low-volume percentages without the underlying count.
 
