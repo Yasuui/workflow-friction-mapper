@@ -7,6 +7,7 @@ import {
   Clipboard,
   Download,
   FileText,
+  Gauge,
   Lightbulb,
   ListChecks,
   Workflow,
@@ -14,6 +15,8 @@ import {
 import { Sheet } from "./Sheet";
 import { RouteMap } from "@/components/RouteMap";
 import { Lookout } from "@/components/Lookout";
+import { ImpactReport } from "@/components/ImpactReport";
+import type { AuditIntake } from "@/lib/audit-model";
 import { routeTitle, setupGuide, workflowIdeas, type WorkingPlan } from "@/lib/route-plan";
 import { useEffect, useState } from "react";
 import {
@@ -87,7 +90,9 @@ export function ReportCard({
   version,
   plan,
   savePlan,
+  audit,
 }: {
+  audit?: AuditIntake;
   onRefine: () => void;
   version: number;
   plan?: WorkingPlan;
@@ -97,7 +102,7 @@ export function ReportCard({
   createdAt: string;
   usedExample: boolean;
 }) {
-  const [view, switchView] = useState<"steps" | "ideas" | "plan" | "evidence">("steps");
+  const [view, switchView] = useState<"impact" | "steps" | "ideas" | "plan" | "evidence">(audit ? "impact" : "steps");
   const [exporting, setExporting] = useState(false);
   const ideas = workflowIdeas(report);
   const [copyStatus, setCopyStatus] = useState("Copy");
@@ -120,7 +125,7 @@ export function ReportCard({
   const countKind = (kind: EvidenceKind) =>
     [...report.friction, ...report.bottlenecks].filter((item) => item.kind === kind).length;
 
-  const headline = routeTitle(source || report.steps.join(" ") || subtitle);
+  const headline = audit?.title.trim() || routeTitle(source || report.steps.join(" ") || subtitle);
   const guide = setupGuide(headline, source);
   const concern = report.bottlenecks[0] ?? report.friction[0];
 
@@ -223,6 +228,12 @@ export function ReportCard({
           </div>
           <div className="workspace-nav">
             <nav aria-label="Workspace views">
+              {audit && (
+                <button aria-pressed={view === "impact"} onClick={() => switchView("impact")}>
+                  <Gauge />
+                  Impact
+                </button>
+              )}
               <button aria-pressed={view === "steps"} onClick={() => switchView("steps")}>
                 <ListChecks />
                 Workflow
@@ -254,6 +265,9 @@ export function ReportCard({
               <span>Export report</span>
             </button>
           </div>
+          {view === "impact" && audit && (
+            <ImpactReport intake={audit} headline={headline} firstMove={report.firstMove} usedExample={usedExample} onRefine={onRefine} />
+          )}
           {(view === "steps" || view === "ideas") && !abstained && (
             <RouteMap
               key={view}

@@ -85,6 +85,9 @@ Avoid changing permissions, access limits or existing data unless requested. The
       abortSignal: AbortSignal.any([req.signal, AbortSignal.timeout(LIVE_TIMEOUT_MS)]),
       onDone: admission.release,
       onModelError: () => console.error("[optimize] Model request failed"),
+      // Content-free and low-cardinality, so log drains and Observability can chart
+      // live, repaired and fallback rates and latency without seeing any workflow text.
+      onOutcome: outcome => console.info(`[optimize] outcome=${outcome.outcome} model=${outcome.model} generations=${outcome.generations} latency_ms=${outcome.latencyMs}${outcome.reason ? ` reason=${outcome.reason}` : ""}`),
     });
   } catch {
     admission.release();

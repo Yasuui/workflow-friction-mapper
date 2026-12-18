@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { ReportCard } from "./ReportCard";
 import type { AgentReport } from "@/lib/agent-protocol";
+import type { AuditIntake } from "@/lib/audit-model";
 import { initialRoute, type WorkingPlan } from "@/lib/route-plan";
 
 export interface Revision {
@@ -11,6 +12,8 @@ export interface Revision {
   source: string;
   createdAt: string;
   usedExample: boolean;
+  /** The structured context behind this report, when it came from the guided intake. */
+  audit?: AuditIntake;
 }
 
 // Keep only the active report mounted. Local edits stay attached to their

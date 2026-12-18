@@ -15,6 +15,11 @@ export const PRODUCT_EVENTS = [
   "feedback_submitted",
   "contact_clicked",
   "referral_copied",
+  "entry_selected",
+  "intake_submitted",
+  "intake_abandoned",
+  "impact_viewed",
+  "impact_exported",
 ] as const;
 
 type ProductEvent = (typeof PRODUCT_EVENTS)[number];
@@ -43,7 +48,18 @@ type SafeProperties = {
   };
   "contact_clicked": { destination: "linkedin" | "github" | "calcom" };
   "referral_copied": { destination: "calcom" };
+  // Guided audit funnel. Only enums and booleans: never step names, owners, tools or numbers.
+  "entry_selected": { entry: EntryPath };
+  "intake_submitted": { audit_mode: AuditModeValue; context_band: ScoreBand; used_template: boolean };
+  "intake_abandoned": { audit_mode: AuditModeValue; intake_stage: IntakeStage };
+  "impact_viewed": { audit_mode: AuditModeValue; context_band: ScoreBand; used_example: boolean };
+  "impact_exported": { audit_mode: AuditModeValue; export_format: ExportFormat };
 };
+
+export type EntryPath = "fix" | "build" | "example";
+export type AuditModeValue = "fix" | "build";
+export type IntakeStage = "describe" | "steps" | "context";
+export type ExportFormat = "markdown" | "summary";
 
 export type PrimaryOpportunity = "named" | "none";
 
@@ -67,6 +83,12 @@ const SAFE_PROPERTY_KEYS = new Set([
   "destination",
   "traffic_class",
   "analytics_schema_version",
+  "entry",
+  "audit_mode",
+  "context_band",
+  "used_template",
+  "intake_stage",
+  "export_format",
 ]);
 
 // Every property is an enum or boolean. Anything else (free text, report wording) is dropped.
@@ -82,10 +104,15 @@ const ALLOWED_VALUES: Record<string, ReadonlySet<string>> = {
   feedback_reason: new Set(["clear_next_step", "wrong_priority", "missing_context", "unclear_estimate", "other"]),
   destination: new Set(["linkedin", "github", "calcom"]),
   traffic_class: new Set(["verification", "organic"]),
+  entry: new Set(["fix", "build", "example"]),
+  audit_mode: new Set(["fix", "build"]),
+  context_band: new Set(["low", "medium", "high"]),
+  intake_stage: new Set(["describe", "steps", "context"]),
+  export_format: new Set(["markdown", "summary"]),
 };
 
 function isAllowedValue(key: string, value: unknown): boolean {
-  if (key === "used_example") return typeof value === "boolean";
+  if (key === "used_example" || key === "used_template") return typeof value === "boolean";
   if (key === "analytics_schema_version") return typeof value === "number" && Number.isInteger(value);
   return typeof value === "string" && (ALLOWED_VALUES[key]?.has(value) ?? false);
 }

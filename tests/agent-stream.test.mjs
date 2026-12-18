@@ -222,3 +222,27 @@ test("Gateway refuses redirects and falls back to rules on access denial", async
   assert.deepEqual(calls, [["https://ai-gateway.vercel.sh/v1/chat/completions", "error", "google/gemini-3.1-flash-lite"]]);
   assert.ok(textOf(message).includes("Demo brief."));
 });
+
+test("each request reports one content-free outcome for monitoring", async () => {
+  const cases = [
+    { attempts: [{ model: textModel("good"), label: "gemini", repairInvalid: true }], validate: () => true, expect: { outcome: "live", generations: 1 } },
+    { attempts: [{ model: textModel("good"), label: "gemini", repairInvalid: true }], validate: (() => { let n = 0; return () => ++n === 2; })(), expect: { outcome: "repaired", generations: 2 } },
+    { attempts: [{ model: textModel("bad"), label: "gemini", repairInvalid: true }], validate: () => false, expect: { outcome: "fallback", generations: 2, reason: "invalid" } },
+    { attempts: [{ model: throwingModel(), label: "gemini" }], expect: { outcome: "fallback", generations: 1, reason: "provider" } },
+    { attempts: [{ model: midstreamModel(), label: "gemini" }], expect: { outcome: "interrupted", generations: 1, reason: "provider" } },
+  ];
+  for (const { attempts, validate, expect } of cases) {
+    const outcomes = [];
+    await finalMessage(streamAgentReply({ attempts, system: "s", messages: [user], demoReply, validateReply: validate, onOutcome: o => outcomes.push(o) }));
+    assert.equal(outcomes.length, 1, expect.outcome);
+    const [outcome] = outcomes;
+    assert.deepEqual({ outcome: outcome.outcome, generations: outcome.generations, ...(outcome.reason ? { reason: outcome.reason } : {}) }, expect);
+    assert.equal(outcome.model, "gemini");
+    assert.ok(Number.isInteger(outcome.latencyMs) && outcome.latencyMs >= 0);
+    assert.deepEqual(Object.keys(outcome).sort(), Object.keys({ outcome: 1, model: 1, generations: 1, latencyMs: 1, ...(expect.reason ? { reason: 1 } : {}) }).sort(),
+      "no message text or provider error ever reaches the outcome record");
+  }
+  const none = [];
+  await finalMessage(streamAgentReply({ attempts: [], system: "", messages: [user], demoReply, onOutcome: o => none.push(o) }));
+  assert.equal(none.length, 0, "rules-only requests are not model outcomes");
+});

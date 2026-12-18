@@ -3,6 +3,7 @@ import "@fontsource-variable/dm-sans";
 import "@fontsource-variable/newsreader";
 import "./globals.css";
 import "./route.css";
+import "./audit.css";
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://workflow-friction-mapper.vercel.app"),
