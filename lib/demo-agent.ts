@@ -2,6 +2,7 @@ import type { UIMessage } from "ai";
 import { stepGuide } from "./guidance.ts";
 import { extractSteps } from "./workflow-analysis.ts";
 import { extractFacts } from "./workflow-intake.ts";
+import { LEVERS } from "./audit-model.ts";
 import { STEP_KIND_LABEL, classifyStep } from "./n8n-export.ts";
 import {
   inferWorkflowIntent,
@@ -99,7 +100,9 @@ export function buildDemoReply(material: string, intentHint?: WorkflowIntent | n
     if (item) return `${item.action}. ${item.example || stepGuide(item.action).tip}`;
     return "Which action do you want to work on? Paste its wording here.";
   }
-  const steps = extractSteps(affirmed || text);
+  // The guided intake sends its steps numbered; read them as given rather than re-guessing.
+  const intake = readIntakePrompt(text);
+  const steps = intake?.steps ?? extractSteps(affirmed || text);
   const usableSteps = steps.length ? steps : [text.split(/[.?\n]/)[0]?.trim() || "The current process you described"];
   const facts = extractFacts(text);
   const friction = detectFriction(affirmed, usableSteps, intent);
@@ -107,9 +110,13 @@ export function buildDemoReply(material: string, intentHint?: WorkflowIntent | n
   const opportunities = intent === "create" ? [] : detectOpportunities(affirmed, usableSteps);
   const automations = intent === "create" ? [] : detectAutomations(affirmed);
   const proposedSteps = buildProposedSteps(affirmed, usableSteps, intent);
-  const doThis = intent === "create"
+  const ruleMoves = intent === "create"
     ? [{ action: proposedSteps[0], why: "Try a small example first so you can adjust the rest of the plan.", example: proposedSteps[1] ?? "" }]
     : detectDoThis(affirmed, automations);
+  // An intake already ranked its levers from the person's numbers; lead with the top one.
+  const doThis = intent !== "create" && intake?.lever
+    ? [intake.lever, ...ruleMoves.filter(item => item.action !== intake.lever?.action)]
+    : ruleMoves;
   const missing: string[] = [];
   if (facts.minutesPerRun == null || facts.runsPerWeek == null) missing.push("volume");
   if (facts.sensitivity == null) missing.push("data-class");
@@ -569,6 +576,26 @@ const NEGATED = /\b(?:not|no|never|nothing|none|without|don't|doesn't|didn't|isn
 const ALREADY_AUTOMATED = /\b(?:automatic(?:ally)?|automated|auto-?(?:fill|sync|generat|assign|send|remind|import|forward|approv)\w*|the system (?:validates|checks|sends|flags|routes|removes)|handled by the system)\b/i;
 
 /** Clauses the person affirms they do by hand. Negated and already-automated clauses are dropped. */
+/** Reads the fixed shape intakeToPrompt writes: numbered steps, then the ranked levers. */
+export function readIntakePrompt(text: string): { steps: string[]; lever?: { action: string; why: string; example: string } } | null {
+  const lines = text.split("\n").map(line => line.trim());
+  const start = lines.findIndex(line => /^(?:Current steps|What happens today, if anything):$/.test(line));
+  if (start < 0) return null;
+  const steps: string[] = [];
+  for (const line of lines.slice(start + 1)) {
+    const match = line.match(/^\d+\.\s+(.+?)\s+\([^()]*\)$/);
+    if (!match) break;
+    steps.push(match[1]);
+  }
+  if (!steps.length) return null;
+  const at = lines.findIndex(line => /biggest change first:$/.test(line));
+  const title = at >= 0 ? lines[at + 1]?.match(/^1\.\s+(.+?) for /)?.[1] : undefined;
+  const step = text.match(/firstMove about "([^"]+)"/)?.[1];
+  const lever = Object.values(LEVERS).find(item => item.title === title);
+  if (!lever || !step || !steps.includes(step)) return { steps };
+  return { steps, lever: { action: `${lever.title} for “${step}”`, why: lever.how, example: "" } };
+}
+
 export function affirmedText(text: string): string {
   return text
     .split(/(?<=[.!?])\s+|\n+|;\s*|,?\s+but\s+/i)

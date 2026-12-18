@@ -17,6 +17,7 @@ import {
   type AuditIntake,
 } from "@/lib/audit-model";
 import { saveNamedFile } from "@/lib/brief-export";
+import type { IntakeStage } from "@/components/AuditIntake";
 import { captureProductEvent } from "@/lib/product-analytics";
 
 const IMPACT_FILENAME = "friction-report.md";
@@ -31,12 +32,15 @@ export function ImpactReport({
   firstMove,
   usedExample,
   onRefine,
+  onSharpen,
 }: {
   intake: AuditIntake;
   headline: string;
   firstMove: string;
   usedExample: boolean;
   onRefine: () => void;
+  /** Reopen the intake with the current (possibly adjusted) answers where the gap is. */
+  onSharpen?: (intake: AuditIntake, stage: IntakeStage) => void;
 }) {
   const [intake, setIntake] = useState(original);
   const [done, setDone] = useState<Set<number>>(() => new Set());
@@ -296,6 +300,26 @@ export function ImpactReport({
         {adjusted && <button type="button" className="control quiet" onClick={() => setIntake(original)}>Reset to my answers</button>}
       </details>
 
+      {onSharpen && !usedExample && impact.context.next.length > 0 && (
+        <section className={`impact-panel sharpen is-${impact.context.band}`} aria-labelledby="sharpen-title">
+          <div className="sharpen-head">
+            <div>
+              <h3 className="panel-label" id="sharpen-title">Sharpen this estimate</h3>
+              <p>{impact.context.label}: {impact.context.score} of 100. Each answer narrows the ranges above and gives Mapper more to work with.</p>
+            </div>
+            <span className="sharpen-meter" role="img" aria-label={`Context ${impact.context.score} of 100`}>
+              <i style={{ width: `${impact.context.score}%` }} />
+            </span>
+          </div>
+          <ul>
+            {impact.context.next.map(tip => <li key={tip}>{tip}</li>)}
+          </ul>
+          <button type="button" className="control" onClick={() => onSharpen(intake, sharpenStage(impact.context.next))}>
+            <SlidersHorizontal />Add these details
+          </button>
+        </section>
+      )}
+
       <footer className="impact-actions">
         <button type="button" className="control" onClick={copySummary} aria-live="polite"><Clipboard />{copy}</button>
         <button type="button" className="control" onClick={download}><FileText />Download report</button>
@@ -325,4 +349,9 @@ function wholeRange(low: number, high: number): string {
   const a = Math.max(1, Math.round(low));
   const b = Math.max(a, Math.round(high));
   return a === b ? `${a}` : `${a}–${b}`;
+}
+
+/** Step-level gaps are filled on the Steps screen; the rest on Context. */
+function sharpenStage(tips: string[]): IntakeStage {
+  return tips.some(tip => /\bstep|three steps|minutes/i.test(tip)) ? "steps" : "context";
 }

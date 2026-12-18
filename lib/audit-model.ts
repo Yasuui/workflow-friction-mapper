@@ -576,7 +576,8 @@ export function intakeToPrompt(intake: AuditIntake): string {
   } else if (impact.runsPerWeek != null) {
     lines.push(`It happens ${formatNumber(impact.runsPerWeek)} times a week.`);
   }
-  if (intake.description.trim()) lines.push(`In my words: ${intake.description.trim()}`);
+  // Cap the free text so the grounding below always survives the length limit.
+  if (intake.description.trim()) lines.push(`In my words: ${intake.description.trim().slice(0, 1200)}`);
   if (steps.length) {
     lines.push(intake.mode === "build" ? "What happens today, if anything:" : "Current steps:");
     steps.forEach((step, index) => {
@@ -595,8 +596,36 @@ export function intakeToPrompt(intake: AuditIntake): string {
   if (intake.keepHuman.trim()) context.push(`Must stay with a person: ${intake.keepHuman.trim()}.`);
   context.push(`My main goal: ${GOALS[intake.goal].prompt}.`);
   lines.push(context.join(" "));
+  lines.push(...groundingLines(impact));
   lines.push("Show where time is lost, what to change, what to keep human, what to do today and how to measure success.");
   return lines.join("\n").slice(0, 3900);
+}
+
+/**
+ * The page already shows the person a costed estimate from these inputs. Telling the model the
+ * same ranking keeps its first move and bottleneck on the step the numbers point at, so the
+ * written plan and the charts agree. Yearly figures use "h" so the server's per-run parser,
+ * which reads the first "N hours", still finds the per-run time.
+ */
+function groundingLines(impact: Impact): string[] {
+  const levers = impact.levers.filter(lever => lever.steps.length).slice(0, 3);
+  if (!levers.length) return [];
+  const lines = ["My estimate so far, biggest change first:"];
+  levers.forEach((lever, index) => {
+    const yearly = impact.runsPerWeek != null && lever.hoursHigh > 0 ? `, about ${formatRange({ low: lever.hoursLow, high: lever.hoursHigh })} h a year` : "";
+    lines.push(`${index + 1}. ${lever.title} for ${lever.steps.slice(0, 2).join(" and ")}${yearly}`);
+  });
+  lines.push(`Keep my step names and order. Make the bottleneck and firstMove about "${levers[0].steps[0]}" unless my words show a bigger problem, and say why if so.`);
+  return lines;
+}
+
+/** One line for the transcript: what was audited, without repeating the whole intake. */
+export function auditSummary(intake: AuditIntake): string {
+  const impact = computeImpact(intake);
+  const bits = [`${impact.steps.length} step${impact.steps.length === 1 ? "" : "s"}`];
+  if (impact.minutesPerRun) bits.push(`${formatMinutes(impact.minutesPerRun)} a run`);
+  if (impact.runsPerWeek != null) bits.push(`${formatNumber(impact.runsPerWeek)}× a week`);
+  return bits.join(" · ");
 }
 
 export const GOALS: Record<Goal, { label: string; prompt: string }> = {

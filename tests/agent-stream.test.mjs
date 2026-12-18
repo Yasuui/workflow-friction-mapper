@@ -246,3 +246,18 @@ test("each request reports one content-free outcome for monitoring", async () =>
   await finalMessage(streamAgentReply({ attempts: [], system: "", messages: [user], demoReply, onOutcome: o => none.push(o) }));
   assert.equal(none.length, 0, "rules-only requests are not model outcomes");
 });
+
+test("a held-back reply tells the page its stage without adding to the message", async () => {
+  const stages = [];
+  const parts = [];
+  const response = streamAgentReply({
+    attempts: [{ model: textModel("candidate"), label: "trial", repairInvalid: true }], system: "s", messages: [user],
+    validateReply: (() => { let n = 0; return () => ++n === 2; })(), demoReply,
+  });
+  for await (const chunk of uiChunks(response)) {
+    if (chunk.type === "data-stage") stages.push([chunk.data.stage, chunk.transient]);
+    if (chunk.type === "text-delta") parts.push(chunk.delta);
+  }
+  assert.deepEqual(stages, [["drafting", true], ["checking", true]]);
+  assert.equal(parts.join(""), "candidate");
+});

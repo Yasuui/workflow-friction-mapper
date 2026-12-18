@@ -120,6 +120,12 @@ async function pipeLiveAttempt(
     const messages = await convertToModelMessages(options.messages);
     const generate = (system: string) => {
       generations += 1;
+      // A verified reply is held back until it is complete, which can take a while. Tell the
+      // page what is happening meanwhile. Transient parts never enter the message history,
+      // so a failed attempt still leaves nothing half-written.
+      if (options.validateReply) {
+        writer.write({ type: "data-stage", data: { stage: generations === 1 ? "drafting" : "checking" }, transient: true });
+      }
       return streamText({
         model: attempt.model,
         system,

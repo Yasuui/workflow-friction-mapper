@@ -34,7 +34,7 @@
 .entry-divider::before,.entry-divider::after { content:""; flex:1; height:1px; background:var(--line); }
 
 /* ---------------------------------------------------------------- intake */
-.thread:has(.audit) .thread-inner { width:min(1080px,100%); padding:8px 0 48px; }
+.thread:has(.audit) .thread-inner,.thread:has(.audit-progress) .thread-inner { width:min(1080px,100%); padding:8px 0 48px; }
 .audit { width:min(1080px,100%); align-self:center; display:grid; gap:24px; }
 .audit-head { display:flex; align-items:end; justify-content:space-between; gap:20px; flex-wrap:wrap; }
 .audit-head h1 { font:500 clamp(28px,4vw,40px)/1.1 var(--display); letter-spacing:-.025em; margin-top:6px; }
@@ -261,8 +261,64 @@
   .plan-copy { grid-column:2; }
   .kpi strong { font-size:22px; }
 }
+/* ---------------------------------------------------------------- analysis stage */
+.audit-progress { display:grid; gap:20px; animation:fade-up .35s ease both; }
+.progress-grid { display:grid; grid-template-columns:minmax(0,1.15fr) minmax(0,1fr); gap:14px; align-items:start; }
+.progress-kpis { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+.progress-kpis .kpi { grid-column:auto; grid-row:auto; }
+.progress-kpis .kpi.is-hero { grid-column:1 / -1; padding:22px; }
+.kpi strong.is-text { font-size:18px; line-height:1.3; letter-spacing:-.01em; }
+.progress-panel { padding:20px; border-radius:var(--r-xl); background:var(--glass),var(--surface); border:1px solid var(--line); box-shadow:var(--raised); }
+.progress-steps { list-style:none; margin:0; padding:0; display:grid; gap:16px; }
+.progress-steps li { display:grid; grid-template-columns:28px minmax(0,1fr); gap:12px; align-items:start; transition:opacity .3s ease; }
+.progress-steps li strong { display:block; font-size:15px; font-weight:600; line-height:1.35; overflow-wrap:anywhere; }
+.progress-steps li small { display:block; color:var(--muted); font-size:13px; line-height:1.45; margin-top:2px; }
+.progress-steps li.is-waiting { opacity:.5; }
+.audit-nav-start { display:flex; gap:6px; flex-wrap:wrap; }
+.progress-steps li.is-skipped .progress-dot { border-style:dashed; }
+.progress-steps li.is-skipped strong { color:var(--muted); }
+.progress-dot { width:28px; height:28px; border-radius:50%; display:grid; place-items:center; border:1px solid var(--line-strong); background:var(--surface); }
+.progress-dot svg { width:15px; height:15px; }
+.progress-dot i { width:8px; height:8px; border-radius:50%; background:var(--line-strong); }
+.is-done .progress-dot { background:var(--accent-soft); border-color:transparent; color:var(--accent-text); }
+.is-active .progress-dot { border-color:var(--accent); box-shadow:0 0 0 4px #ffb7831a; }
+.is-active .progress-dot i { background:var(--accent); animation:think-dot 1.2s ease-in-out infinite; }
+.progress-foot { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-top:18px; padding-top:12px; border-top:1px solid var(--line); color:var(--muted); font-size:12.5px; font-variant-numeric:tabular-nums; }
+.progress-error { display:grid; gap:8px; }
+.progress-error strong { font-size:16px; }
+.progress-error p { color:var(--muted); margin:0; font-size:14px; line-height:1.5; }
+.progress-actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:6px; }
+.audit-progress.is-failed .progress-panel { border-color:#e24d8b55; }
+.bubble.audit-sent { display:grid; gap:2px; text-align:left; cursor:pointer; font:inherit; color:inherit; }
+.bubble.audit-sent strong { font-size:14.5px; font-weight:600; }
+.bubble.audit-sent small { font-size:12.5px; opacity:.75; }
+.bubble.audit-sent:hover small,.bubble.audit-sent:focus-visible small { text-decoration:underline; opacity:1; }
+
+/* ---------------------------------------------------------------- report header, one surface with Impact */
+.prescription.is-start { max-width:46%; padding:16px 18px; border-left:0; border-radius:var(--r-lg); background:linear-gradient(160deg,#ffb7831a,transparent 70%),var(--surface); border:1px solid #ffbf9233; box-shadow:var(--raised); }
+.prescription.is-start p { font-size:13px; }
+.workspace-nav { border-bottom:0; padding-bottom:0; }
+.workspace-nav nav { padding:4px; border-radius:16px; background:var(--glass),var(--surface); border:1px solid var(--line); overflow-x:auto; scrollbar-width:none; }
+.workspace-nav nav button { height:40px; white-space:nowrap; flex:none; }
+
+/* ---------------------------------------------------------------- sharpen */
+.impact-panel.sharpen { gap:12px; }
+.sharpen-head { display:flex; align-items:start; justify-content:space-between; gap:16px; }
+.sharpen-head p { color:var(--muted); font-size:13.5px; margin:4px 0 0; line-height:1.5; }
+.sharpen-meter { flex:none; width:120px; height:6px; margin-top:8px; border-radius:3px; background:var(--line); overflow:hidden; }
+.sharpen-meter i { display:block; height:100%; border-radius:3px; background:var(--accent); }
+.impact-panel.sharpen ul { margin:0; padding-left:18px; display:grid; gap:4px; font-size:14px; }
+.impact-panel.sharpen .control { justify-self:start; }
+
+@media (max-width:850px) { .prescription.is-start { max-width:none; } }
+@media (max-width:760px) {
+  .progress-grid { grid-template-columns:minmax(0,1fr); }
+  .sharpen-head { flex-direction:column; gap:8px; }
+  .sharpen-meter { margin-top:0; }
+}
+
 @media (prefers-reduced-motion:reduce) {
-  .audit-stage,.time-track>i,.before-after>div>i { animation:none; }
+  .audit-stage,.time-track>i,.before-after>div>i,.audit-progress,.is-active .progress-dot i { animation:none; }
   .meter-track i,.preview-bars i { transition:none; }
   .app-shell .entry-path:hover { transform:none; }
 }

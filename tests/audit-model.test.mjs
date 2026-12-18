@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import {
   KIND_ORDER,
+  auditSummary,
   computeImpact,
   contextScore,
   emptyIntake,
@@ -126,4 +127,31 @@ test("an event that starts the process is not a step, and spread minutes add up 
   assert.equal(facts.runsPerWeek, 3);
   const spread = spreadMinutes(steps, facts.totalMinutes);
   assert.equal(spread.reduce((sum, step) => sum + step.minutes, 0), 120);
+});
+
+test("the prompt hands the model the same ranking the page shows, so the plan and numbers agree", () => {
+  const intake = cloneTemplate(invoice);
+  const impact = computeImpact(intake);
+  const prompt = intakeToPrompt(intake);
+  const top = impact.levers[0];
+  assert.match(prompt, /biggest change first/);
+  assert.ok(prompt.includes(`1. ${top.title} for ${top.steps[0]}`));
+  assert.ok(prompt.includes(`firstMove about "${top.steps[0]}"`));
+  assert.doesNotMatch(prompt, /\d+ hours?\b/, "yearly figures must not look like per-run hours to the server parser");
+  const long = { ...intake, description: "x ".repeat(3000) };
+  assert.match(intakeToPrompt(long), /biggest change first/, "a long description cannot push the grounding past the limit");
+});
+
+test("the transcript summary names size and pace without repeating the intake", () => {
+  assert.equal(auditSummary(cloneTemplate(invoice)), "6 steps · 4 h a run · 1× a week");
+});
+
+test("the rules fallback reads an intake's own steps and leads with its top lever", async () => {
+  const { buildDemoReply } = await import("../lib/demo-agent.ts");
+  const { splitAgentOutput } = await import("../lib/agent-protocol.ts");
+  const intake = cloneTemplate(invoice);
+  const report = splitAgentOutput(buildDemoReply(intakeToPrompt(intake), "improve")).report;
+  assert.deepEqual(report.steps, intake.steps.map(step => step.name));
+  const top = computeImpact(intake).levers[0];
+  assert.ok(report.firstMove.startsWith(`${top.title} for “${top.steps[0]}”`));
 });

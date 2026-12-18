@@ -40,6 +40,8 @@ type Frequency = keyof typeof FREQUENCY;
  */
 export function AuditIntake({
   initial,
+  initialStage,
+  returnLabel,
   usedTemplate: startedFromTemplate,
   live,
   busy,
@@ -47,6 +49,10 @@ export function AuditIntake({
   onCancel,
 }: {
   initial: Intake;
+  /** Reopening from a report lands where the missing detail goes. */
+  initialStage?: IntakeStage;
+  /** When set, a direct way out (for example back to the report this edit came from). */
+  returnLabel?: string;
   usedTemplate: boolean;
   live: boolean;
   busy: boolean;
@@ -54,7 +60,7 @@ export function AuditIntake({
   onCancel: (stage: IntakeStage) => void;
 }) {
   const [intake, setIntake] = useState<Intake>(initial);
-  const [stage, setStage] = useState<IntakeStage>(initial.steps.length ? "steps" : "describe");
+  const [stage, setStage] = useState<IntakeStage>(initialStage ?? (initial.steps.length ? "steps" : "describe"));
   const [usedTemplate, setUsedTemplate] = useState(startedFromTemplate);
   const [error, setError] = useState("");
   const [frequency, setFrequency] = useState<Frequency>("week");
@@ -425,7 +431,10 @@ export function AuditIntake({
 
           {error && <p className="form-error" role="alert">{error}</p>}
           <div className="audit-nav">
-            <button type="button" className="control quiet" onClick={back}><ArrowLeft />{index === 0 ? "Cancel" : "Back"}</button>
+            <span className="audit-nav-start">
+              <button type="button" className="control quiet" onClick={back}><ArrowLeft />{index === 0 ? (returnLabel ?? "Cancel") : "Back"}</button>
+              {returnLabel && index > 0 && <button type="button" className="control quiet" onClick={() => onCancel(stage)}>{returnLabel}</button>}
+            </span>
             {stage === "context" ? (
               <button type="button" className="control primary" disabled={busy} onClick={submit}>
                 Build my report<ArrowRight />
