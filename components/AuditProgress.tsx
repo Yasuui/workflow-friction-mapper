@@ -4,8 +4,11 @@ import { useEffect, useMemo, useState } from "react";
 import { Check, PenLine, RotateCcw, Square } from "lucide-react";
 import { computeImpact, formatMinutes, formatNumber, formatRange, type AuditIntake } from "@/lib/audit-model";
 
-/** Where the reply is. The server announces drafting and checking for verified live replies. */
-export type AnalysisStage = "sending" | "drafting" | "checking" | "writing";
+/**
+ * Where the reply is. The server announces drafting, checking and repairing for verified live
+ * replies; "done" holds the finished checklist for a moment before the report opens.
+ */
+export type AnalysisStage = "sending" | "drafting" | "checking" | "repairing" | "writing" | "done";
 
 /**
  * The screen between submitting the intake and opening the report. The numbers come from the
@@ -41,6 +44,7 @@ export function AuditProgress({
   }, [failed]);
 
   const writing = stage === "sending" || stage === "drafting";
+  const done = stage === "done";
   const steps: Array<{ title: string; detail: string; state: "done" | "active" | "waiting" | "skipped" }> = [
     {
       title: "Mapped your steps",
@@ -60,9 +64,11 @@ export function AuditProgress({
       state: writing ? "active" : "done",
     },
     {
-      title: "Checking it against your steps",
-      detail: "Every step and number has to line up before you see it",
-      state: writing ? "waiting" : "active",
+      title: stage === "repairing" ? "Rewriting a draft that missed something" : "Checking it against your steps",
+      detail: stage === "repairing"
+        ? "The first draft failed the check, so Mapper is writing it again from your inputs"
+        : done ? "Every step and number lines up. Opening your report" : "Every step and number has to line up before you see it",
+      state: done ? "done" : writing ? "waiting" : "active",
     },
   ];
 
@@ -124,7 +130,7 @@ export function AuditProgress({
               </ol>
               <div className="progress-foot">
                 <span aria-hidden="true">{live ? `${seconds}s · usually under 30s` : `${seconds}s`}</span>
-                <button type="button" className="control quiet" onClick={onStop}><Square />Stop</button>
+                {!done && <button type="button" className="control quiet" onClick={onStop}><Square />Stop</button>}
               </div>
             </>
           )}

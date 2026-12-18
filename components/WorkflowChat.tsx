@@ -163,6 +163,8 @@ export function WorkflowChat() {
 }
 
 const EXAMPLE_ID = "example-invoices";
+/** How long the finished checklist stays up before the report opens. */
+const FINISH_HOLD_MS = 700;
 
 function stamp(): string {
   return new Date().toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
@@ -192,6 +194,12 @@ function Conversation({ restart }: { restart: () => void }) {
   // A submitted intake waits on its own screen, not in the transcript, until the report opens.
   const [analysing, setAnalysing] = useState<Intake | null>(null);
   const [analysisStage, setAnalysisStage] = useState<AnalysisStage>("sending");
+  const finishTimer = useRef<number | undefined>(undefined);
+  function clearFinishTimer() {
+    window.clearTimeout(finishTimer.current);
+    finishTimer.current = undefined;
+  }
+  useEffect(() => clearFinishTimer, []);
   // Intake prompts are long and machine-shaped; the transcript shows a short summary instead.
   const [auditPrompts, setAuditPrompts] = useState<Record<string, Intake>>({});
   const backButton = useRef<HTMLButtonElement>(null);
@@ -211,7 +219,7 @@ function Conversation({ restart }: { restart: () => void }) {
     onData: (part) => {
       if (part.type !== "data-stage") return;
       const stage = (part.data as { stage?: unknown } | undefined)?.stage;
-      if (stage === "drafting" || stage === "checking") setAnalysisStage(stage);
+      if (stage === "drafting" || stage === "checking" || stage === "repairing") setAnalysisStage(stage);
     },
     onError: (failure) => {
       setRetry(true);
@@ -226,13 +234,17 @@ function Conversation({ restart }: { restart: () => void }) {
       if (isError) return;
       setRetry(false);
       // Whatever came back, the wait is over: a report opens below, anything else reads in chat.
-      setAnalysing(null);
       const source = userSourceOf(all);
       const report = splitAgentOutput(textOf(message), source).report;
       if (!report) {
+        setAnalysing(null);
         openOnFinish.current = false;
         return;
       }
+      // Show the finished checklist for a beat, so the last step is seen to pass before the report.
+      setAnalysisStage("done");
+      clearFinishTimer();
+      finishTimer.current = window.setTimeout(() => setAnalysing(null), FINISH_HOLD_MS);
       const snapshot: Revision = {
         id: message.id, report, source, usedExample: usedExampleRef.current, createdAt: stamp(),
         ...(auditRef.current ? { audit: auditRef.current } : {}),
@@ -446,6 +458,7 @@ function Conversation({ restart }: { restart: () => void }) {
     const resolved = intake.mode === "build" ? "create" : "improve";
     const prompt = intakeToPrompt(intake);
     setAuditPrompts(current => ({ ...current, [prompt.trim()]: intake }));
+    clearFinishTimer();
     setAuditDraft(null);
     setAnalysisStage("sending");
     setAnalysing(intake);
@@ -463,6 +476,7 @@ function Conversation({ restart }: { restart: () => void }) {
   /** Back to the intake with what the person entered (or adjusted on the report), at a chosen stage. */
   function editAudit(from: Intake, at: IntakeStage = "steps") {
     if (busy) void stop();
+    clearFinishTimer();
     setAnalysing(null);
     setError("");
     setRetry(false);

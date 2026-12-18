@@ -258,6 +258,19 @@ test("a held-back reply tells the page its stage without adding to the message",
     if (chunk.type === "data-stage") stages.push([chunk.data.stage, chunk.transient]);
     if (chunk.type === "text-delta") parts.push(chunk.delta);
   }
-  assert.deepEqual(stages, [["drafting", true], ["checking", true]]);
+  assert.deepEqual(stages, [["drafting", true], ["checking", true], ["repairing", true], ["checking", true]]);
   assert.equal(parts.join(""), "candidate");
+});
+
+test("a draft that passes first time still reports its check before the text", async () => {
+  const order = [];
+  const response = streamAgentReply({
+    attempts: [{ model: textModel("candidate"), label: "trial", repairInvalid: true }], system: "s", messages: [user],
+    validateReply: () => true, demoReply,
+  });
+  for await (const chunk of uiChunks(response)) {
+    if (chunk.type === "data-stage") order.push(chunk.data.stage);
+    if (chunk.type === "text-start") order.push("text");
+  }
+  assert.deepEqual(order, ["drafting", "checking", "text"]);
 });

@@ -120,12 +120,7 @@ async function pipeLiveAttempt(
     const messages = await convertToModelMessages(options.messages);
     const generate = (system: string) => {
       generations += 1;
-      // A verified reply is held back until it is complete, which can take a while. Tell the
-      // page what is happening meanwhile. Transient parts never enter the message history,
-      // so a failed attempt still leaves nothing half-written.
-      if (options.validateReply) {
-        writer.write({ type: "data-stage", data: { stage: generations === 1 ? "drafting" : "checking" }, transient: true });
-      }
+      if (options.validateReply) stage(writer, generations === 1 ? "drafting" : "repairing");
       return streamText({
         model: attempt.model,
         system,
@@ -146,12 +141,15 @@ async function pipeLiveAttempt(
       let text = await result.text;
       const reason = await result.finishReason;
       if (reason !== "stop") throw new StreamFailure("incomplete");
+      stage(writer, "checking");
       if (!text.trim() || !options.validateReply(text)) {
         if (!attempt.repairInvalid || options.abortSignal?.aborted) throw new StreamFailure("invalid");
         // Retry once from the original input, without replaying untrusted model output.
         const repair = generate(options.system + "\nThe previous draft failed verification. Rebuild the answer from the user input. Check each required action in the visible proposedSteps titles, in order. Use the active intent, distinct actions, a concrete firstMove and exactly one complete workflow-report block for a plan.");
         text = await repair.text;
-        if (await repair.finishReason !== "stop" || !text.trim() || !options.validateReply(text)) {
+        const repairReason = await repair.finishReason;
+        if (repairReason === "stop") stage(writer, "checking");
+        if (repairReason !== "stop" || !text.trim() || !options.validateReply(text)) {
           throw new StreamFailure("invalid");
         }
       }
@@ -216,6 +214,15 @@ async function writeText(
   writeSource(writer, source);
   if (docs) writer.write({ type: "data-docs", data: docs });
   writer.write({ type: "finish" });
+}
+
+/**
+ * A verified reply is held back until it is complete, which can take a while, so the page is
+ * told where it is: drafting, checking the finished draft, or rewriting one that failed. Transient
+ * parts never enter the message history, so a failed attempt still leaves nothing half-written.
+ */
+function stage(writer: UIMessageStreamWriter, value: "drafting" | "checking" | "repairing") {
+  writer.write({ type: "data-stage", data: { stage: value }, transient: true });
 }
 
 function writeSource(writer: UIMessageStreamWriter, source: string | undefined) {
