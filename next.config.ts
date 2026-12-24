@@ -43,6 +43,8 @@ function originOf(url: string): string {
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   serverExternalPackages: ["unpdf"],
+  // Only the PDF worker imports unpdf, from source text the tracer cannot follow.
+  outputFileTracingIncludes: { "/api/optimize": ["./node_modules/unpdf/package.json", "./node_modules/unpdf/dist/*.mjs"] },
   async headers() {
     return [{ source: "/:path*", headers: SECURITY_HEADERS }];
   },

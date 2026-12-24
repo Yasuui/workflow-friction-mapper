@@ -197,3 +197,10 @@ test("the content policy blocks other origins", async () => {
   assert.match(policy, /connect-src 'self'(?: https:\/\/[\w.-]+)?;/);
   assert.doesNotMatch(policy, /unsafe-eval|\*/);
 });
+
+test("the deployed function includes the PDF parser the worker loads", () => {
+  const trace = JSON.parse(readFileSync(new URL("../.next/server/app/api/optimize/route.js.nft.json", import.meta.url), "utf8"));
+  for (const needed of ["unpdf/package.json", "unpdf/dist/index.mjs", "unpdf/dist/pdfjs.mjs"]) {
+    assert.ok(trace.files.some((path) => path.endsWith(`node_modules/${needed}`)), needed);
+  }
+});
