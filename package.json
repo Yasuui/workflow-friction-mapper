@@ -10,6 +10,8 @@
     "build": "next build",
     "start": "next start",
     "test": "tsc --noEmit && next build && node --test tests/*.test.mjs",
+    "eval": "node scripts/evaluate.mjs",
+    "eval:live": "node scripts/evaluate.mjs --live",
     "lint": "eslint . --ignore-pattern dist --ignore-pattern .next --ignore-pattern .vercel"
   },
   "dependencies": {
