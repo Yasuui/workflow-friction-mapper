@@ -1,4 +1,5 @@
 import type { AgentReport } from "./agent-protocol.ts";
+import { markdownText } from "./markdown-text.ts";
 
 /**
  * Turns a brief's build plan into an importable n8n workflow scaffold.
@@ -143,15 +144,15 @@ export function reportToN8n(report: AgentReport, title = "Workflow Friction Mapp
   const note = (id: string, x: number, y: number, w: number, h: number, content: string, color: number) =>
     nodes.push({ id, name: unique(id), type: "n8n-nodes-base.stickyNote", typeVersion: 1, position: [x, y], parameters: { content, width: w, height: h, color } });
 
-  const bullet = (items: string[]) => (items.length ? items.map((item) => `- ${item}`).join("\n") : "- Needs confirmation");
+  const bullet = (items: string[]) => (items.length ? items.map((item) => `- ${markdownText(item)}`).join("\n") : "- Needs confirmation");
   note("Read me", -40, -360, Math.max(520, width), 300, [
-    `## ${title}`,
+    `## ${markdownText(title)}`,
     "Proposed, not running. Every step is a placeholder (No Operation) so importing this sends nothing.",
-    `**Inputs:** ${plan?.inputs || "Needs confirmation"}`,
-    `**Human review:** ${plan?.approval || "Needs confirmation"}`,
-    `**First move:** ${report.firstMove || "Needs confirmation"}`,
+    `**Inputs:** ${markdownText(plan?.inputs || "Needs confirmation")}`,
+    `**Human review:** ${markdownText(plan?.approval || "Needs confirmation")}`,
+    `**First move:** ${markdownText(report.firstMove || "Needs confirmation")}`,
   ].join("\n\n"), 4);
-  note("Failure handling", -40, 180, 420, 240, `## Failure handling\n${plan?.failure || "Needs confirmation"}\n\nSet an Error Workflow in this workflow's settings before activating.`, 3);
+  note("Failure handling", -40, 180, 420, 240, `## Failure handling\n${markdownText(plan?.failure || "Needs confirmation")}\n\nSet an Error Workflow in this workflow's settings before activating.`, 3);
   note("Test before launch", 420, 180, 460, 240, `## Test before launch\n${bullet(plan?.tests ?? [])}`, 5);
 
   const connections: N8nWorkflow["connections"] = {};

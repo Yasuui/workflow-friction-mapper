@@ -1,4 +1,5 @@
-import { splitAgentOutput, walkthroughSteps, type WorkflowIntent } from "./agent-protocol.ts";
+import { annualHours, splitAgentOutput, walkthroughSteps, type WorkflowIntent } from "./agent-protocol.ts";
+import { extractFacts } from "./workflow-intake.ts";
 
 // Only authored instructions can enter the system prompt. Never interpolate a user's text.
 const rules = [
@@ -59,12 +60,35 @@ function orderedApproval(actions: string[]) {
   return true;
 }
 
+const AMOUNT = String.raw`(?:[$€£]\s?(\d[\d,]*(?:\.\d+)?)|(\d[\d,]*(?:\.\d+)?)\s*(?:%|percent\b|hours?\b|hrs?\b|minutes?\b|mins?\b|dollars?\b))`;
+const SAVINGS = [
+  // "saves the team about 5 hours", "cut handling time by 40%". A method ("reduce errors with a
+  // 15 minute check") is advice, not a promise, so a preposition of means ends the match.
+  new RegExp(String.raw`\b(?:sav(?:e|es|ed|ing|ings)|reclaim\w*|reduc\w*|cut(?:s|ting)?|free(?:s|ing)? up)\b(?:(?!\b(?:with|after|before|every|each|within|using|for)\b)[^.!?;"\n]){0,50}?${AMOUNT}`, "gi"),
+  new RegExp(String.raw`${AMOUNT}\s+(?:\w+\s+){0,2}?(?:saved|faster|less|reduction|savings?)\b`, "gi"),
+];
+const plainNumber = (value: string) => String(Number(value.replace(/,/g, "")));
+
+/**
+ * A promised saving whose number the person never gave: the most convincing kind of wrong answer.
+ * Figures the person stated, and the yearly hours computed from them, are allowed.
+ */
+export function inventedSaving(text: string, material: string): boolean {
+  const claimed = SAVINGS.flatMap(rule => [...text.matchAll(rule)].map(match => plainNumber(match[1] ?? match[2])));
+  if (!claimed.length) return false;
+  const known = new Set((material.match(/\d[\d,]*(?:\.\d+)?/g) ?? []).map(plainNumber));
+  const { minutesPerRun, runsPerWeek } = extractFacts(material);
+  if (minutesPerRun != null && runsPerWeek != null) known.add(String(annualHours(minutesPerRun, runsPerWeek)));
+  return claimed.some(value => !known.has(value));
+}
+
 export function validReply(text: string, intent: WorkflowIntent, material: string, followUp = false) {
   if (!text.trim() || text.length > 20000) return false;
   const requirements = requiredSteps(material);
   // Match directives within one field, not the end of a sentence and the next JSON key.
   const directives = text.replace(/\b(?:do not|don't|don’t|never|must not|cannot|can't)\s+(?:skip|bypass|remove|avoid|automate|auto[- ]?approve|start|proceed|continue|execute|begin|send|ignore|disable)\b/gi, "");
   if (requirements.some(rule => rule.conflict?.test(directives))) return false;
+  if (inventedSaving(text, material)) return false;
   if (!text.includes("```")) {
     // Don't leak raw JSON or accept an unfenced first plan.
     return (followUp || text.trim().endsWith("?")) && !/["'](?:intent|proposedSteps|firstMove)["']\s*:|workflow-report/i.test(text);

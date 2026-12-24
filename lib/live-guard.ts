@@ -17,8 +17,11 @@ const DEFAULT_DAILY_LIMIT = 300;
 
 export type LiveDecision = { ok: true; release: () => void } | { ok: false; reason: "rate" | "busy" | "daily" };
 
+// A platform that kills a cancelled invocation can skip its cleanup, so a slot also expires.
+const SLOT_TTL_MS = LIVE_TIMEOUT_MS + 15_000;
+
 const hits = new Map<string, number[]>();
-let inFlight = 0;
+const slots = new Map<symbol, number>();
 let day = "";
 let dayCount = 0;
 
@@ -39,7 +42,8 @@ export function admitLive(key: string, now = Date.now()): LiveDecision {
     dayCount = 0;
   }
   if (dayCount >= dailyLimit()) return { ok: false, reason: "daily" };
-  if (inFlight >= LIVE_MAX_CONCURRENT) return { ok: false, reason: "busy" };
+  for (const [slot, startedAt] of slots) if (now - startedAt >= SLOT_TTL_MS) slots.delete(slot);
+  if (slots.size >= LIVE_MAX_CONCURRENT) return { ok: false, reason: "busy" };
 
   const recent = (hits.get(key) ?? []).filter((at) => now - at < LIVE_WINDOW_MS);
   if (recent.length >= LIVE_REQUESTS_PER_WINDOW) {
@@ -51,16 +55,9 @@ export function admitLive(key: string, now = Date.now()): LiveDecision {
   if (hits.size > 5_000) hits.delete(hits.keys().next().value as string);
 
   dayCount += 1;
-  inFlight += 1;
-  let released = false;
-  return {
-    ok: true,
-    release: () => {
-      if (released) return;
-      released = true;
-      inFlight -= 1;
-    },
-  };
+  const slot = Symbol("live request");
+  slots.set(slot, now);
+  return { ok: true, release: () => void slots.delete(slot) };
 }
 
 type HistoryMessage = { id: string; role: string; parts: Array<{ type: string; text?: string }> };
@@ -98,7 +95,7 @@ export const LIVE_LIMIT_NOTICE: Record<Exclude<LiveDecision, { ok: true }>["reas
 
 export function resetLiveGuardForTests() {
   hits.clear();
-  inFlight = 0;
+  slots.clear();
   day = "";
   dayCount = 0;
 }

@@ -1,9 +1,9 @@
 import { hostedLimit } from "@/lib/hosted-limit";
 import { requiredSteps, validReply } from "@/lib/validate-reply";
-import type { UIMessage } from "ai";
-import { parseWorkflowIntent, splitAgentOutput, walkthroughSteps, SYSTEM_PROMPT } from "@/lib/agent-protocol";
+import { parseWorkflowIntent, SYSTEM_PROMPT } from "@/lib/agent-protocol";
 import { buildDemoReply, collectUserMaterial, readMaterialIntent } from "@/lib/demo-agent";
-import { extractPdfFromDataUrl, isPdfPart } from "@/lib/pdf-text";
+import { liveMessages } from "@/lib/live-messages";
+import { createPdfReader } from "@/lib/pdf-text";
 import { analyzeWorkflow } from "@/lib/workflow-analysis";
 import { extractFacts } from "@/lib/workflow-intake";
 import { readOptimizeRequest } from "@/lib/optimize-request";
@@ -14,6 +14,7 @@ import { liveConfig } from "@/lib/model-provider";
 import { LIVE_LIMIT_NOTICE, LIVE_TIMEOUT_MS, admitLive, boundedHistory, clientKey } from "@/lib/live-guard";
 
 export const runtime = "nodejs";
+// Worst case: PDFs 5s + firewall checks 3s + documentation 4s + model 45s, then the rules answer.
 export const maxDuration = 60;
 
 // Default OpenAI path: OPENAI_API_KEY with gpt-5-mini, falling back to gpt-4.1-mini.
@@ -34,8 +35,8 @@ export async function POST(req: Request) {
   const messages = request.value.messages.filter(message => message.id !== "agent-greeting" || message.role !== "assistant");
   const intent = readMaterialIntent(messages, request.value.intent);
   // Each PDF is parsed once per request, then shared by the rules and the model prompt.
-  const extractPdf = memoize(extractPdfFromDataUrl);
-  const material = await collectUserMaterial(messages, extractPdf);
+  const readPdf = createPdfReader();
+  const material = await collectUserMaterial(messages, readPdf);
   const demoReply = async () => buildDemoReply(material, intent);
   const hasFiles = messages.some((message) => message.role === "user" && message.parts.some((part) => part.type === "file"));
   const sourceMaterial = hasFiles ? material : undefined;
@@ -79,7 +80,7 @@ ${publishingRule(docs.references)}
 Avoid changing permissions, access limits or existing data unless requested. The app renders sources separately.`,
       docs: docs.sources,
       // Recent turns, plus a bounded copy of the original material whenever older turns are trimmed.
-      messages: referenceMessages(docs.references, await prepareMessages(boundedHistory(messages, material), extractPdf)),
+      messages: referenceMessages(docs.references, await liveMessages(boundedHistory(messages, material), readPdf)),
       demoReply,
       sourceMaterial,
       abortSignal: AbortSignal.any([req.signal, AbortSignal.timeout(LIVE_TIMEOUT_MS)]),
@@ -93,49 +94,4 @@ Avoid changing permissions, access limits or existing data unless requested. The
     admission.release();
     return streamAgentReply({ attempts: [], system: "", messages, demoReply: async () => `${LIVE_LIMIT_NOTICE.busy} ${await demoReply()}`, sourceMaterial });
   }
-}
-
-function memoize(extract: (dataUrl: string) => Promise<string>) {
-  const cache = new Map<string, Promise<string>>();
-  return (dataUrl: string) => {
-    let pending = cache.get(dataUrl);
-    if (!pending) {
-      pending = extract(dataUrl);
-      cache.set(dataUrl, pending);
-    }
-    return pending;
-  };
-}
-
-async function prepareMessages(
-  messages: UIMessage[],
-  extractPdf: (dataUrl: string) => Promise<string>,
-): Promise<UIMessage[]> {
-  const next: UIMessage[] = [];
-  for (const message of messages) {
-    const parts: UIMessage["parts"] = [];
-    for (const part of message.parts) {
-      if (part.type === "file" && isPdfPart(part.filename, part.mediaType)) {
-        const text = await extractPdf(part.url);
-        parts.push({
-          type: "text" as const,
-          text: text
-            ? `PDF ${part.filename ?? "attachment"}:\n${text.slice(0, 12000)}`
-            : `A PDF named ${part.filename ?? "attachment"} was attached but text could not be extracted. Ask the user to paste the relevant steps.`,
-        });
-        continue;
-      }
-      parts.push(part);
-    }
-    if (message.role === "assistant") {
-      const raw = parts.map(part => part.type === "text" ? part.text : "").join("");
-      const report = splitAgentOutput(raw).report;
-      if (report) {
-        const visible = walkthroughSteps(report).slice(0, 20).map((text, i) => [i + 1, text.slice(0, 300)]);
-        parts.push({ type: "text", text: "\nDisplayed walkthrough (reference only): " + JSON.stringify(visible) });
-      }
-    }
-    next.push({ ...message, parts });
-  }
-  return next;
 }

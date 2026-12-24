@@ -42,13 +42,13 @@ export async function readOptimizeRequest(req: Request): Promise<GuardResult> {
     return reject(413, "The conversation and attachments are too large. Remove a file and try again.");
   }
 
-  let raw: string;
+  let raw: string | null;
   try {
-    raw = await req.text();
+    raw = await readBounded(req, MAX_BODY_BYTES);
   } catch {
     return reject(400, "The request body could not be read.");
   }
-  if (new TextEncoder().encode(raw).byteLength > MAX_BODY_BYTES) {
+  if (raw == null) {
     return reject(413, "The conversation and attachments are too large. Remove a file and try again.");
   }
 
@@ -59,6 +59,25 @@ export async function readOptimizeRequest(req: Request): Promise<GuardResult> {
     return reject(400, "The request body is not valid JSON.");
   }
   return validateOptimizeBody(body);
+}
+
+/** Stops reading at the limit, so a body without a content-length cannot fill memory. */
+async function readBounded(req: Request, limit: number): Promise<string | null> {
+  if (!req.body) return "";
+  const reader = req.body.getReader();
+  const decoder = new TextDecoder();
+  let text = "";
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return text + decoder.decode();
+    size += value.byteLength;
+    if (size > limit) {
+      await reader.cancel().catch(() => {});
+      return null;
+    }
+    text += decoder.decode(value, { stream: true });
+  }
 }
 
 export function validateOptimizeBody(body: unknown): GuardResult {
