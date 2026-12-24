@@ -63,8 +63,9 @@ function orderedApproval(actions: string[]) {
 const AMOUNT = String.raw`(?:[$€£]\s?(\d[\d,]*(?:\.\d+)?)|(\d[\d,]*(?:\.\d+)?)\s*(?:%|percent\b|hours?\b|hrs?\b|minutes?\b|mins?\b|dollars?\b))`;
 const SAVINGS = [
   // "saves the team about 5 hours", "cut handling time by 40%". A method ("reduce errors with a
-  // 15 minute check") is advice, not a promise, so a preposition of means ends the match.
-  new RegExp(String.raw`\b(?:sav(?:e|es|ed|ing|ings)|reclaim\w*|reduc\w*|cut(?:s|ting)?|free(?:s|ing)? up)\b(?:(?!\b(?:with|after|before|every|each|within|using|for)\b)[^.!?;"\n]){0,50}?${AMOUNT}`, "gi"),
+  // 15 minute check", "by adding a 5 minute review") is advice, not a promise, so words of means end
+  // the match. "By eliminating 5 hours" is still a promise.
+  new RegExp(String.raw`\b(?:sav(?:e|es|ed|ing|ings)|reclaim\w*|reduc\w*|cut(?:s|ting)?|free(?:s|ing)? up)\b(?:(?!\b(?:with|after|before|every|each|within|using|via|through|for|add(?:s|ing)?|by\s+(?!(?:eliminat|remov|sav|reduc|cutt|shav|trimm|dropp|avoid|skipp|reclaim|free)ing\b)\w+ing)\b)[^.!?;"\n]){0,50}?${AMOUNT}`, "gi"),
   new RegExp(String.raw`${AMOUNT}\s+(?:\w+\s+){0,2}?(?:saved|faster|less|reduction|savings?)\b`, "gi"),
 ];
 const plainNumber = (value: string) => String(Number(value.replace(/,/g, "")));

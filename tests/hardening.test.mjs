@@ -12,6 +12,7 @@ import { reportToN8n } from "../lib/n8n-export.ts";
 import { MAX_BODY_BYTES, readOptimizeRequest } from "../lib/optimize-request.ts";
 import { MAX_ATTACHMENT_CHARS, createPdfReader } from "../lib/pdf-text.ts";
 import { checklist } from "../lib/route-plan.ts";
+import { markdownText } from "../lib/markdown-text.ts";
 import { inventedSaving, validReply } from "../lib/validate-reply.ts";
 
 const file = (mediaType, text, filename = "notes.txt") => ({
@@ -173,13 +174,25 @@ test("the n8n scaffold is inert whatever the model wrote", () => {
   }
 });
 
+test("a tag that arrives already escaped does not come back to life", () => {
+  for (const slashes of [0, 1, 2, 3, 4]) {
+    const out = markdownText("\\".repeat(slashes) + '<img src="https://example.com/beacon">');
+    // Markdown reads backslashes in pairs, so the tag is inert only when an odd number come before it.
+    assert.equal(/^\\*/.exec(out)[0].length % 2, 1, out);
+  }
+  assert.equal(markdownText("C:\\temp and 3 < 4"), "C:\\temp and 3 < 4");
+});
+
 test("a saving the person never gave fails the check, their own figures pass", () => {
   const material = "Export rows from Excel. 30 minutes, 10 times a week.";
-  for (const claim of ["This saves about 5 hours a week.", "It will cut handling time by 40%.", "Expect 3 hours saved.", "You save $1,200 a year."]) {
+  for (const claim of ["This saves about 5 hours a week.", "It will cut handling time by 40%.", "Expect 3 hours saved.", "You save $1,200 a year.",
+    "Cut the work by eliminating 5 hours of typing.", "Reduce costs by 15%."]) {
     assert.equal(inventedSaving(claim, material), true, claim);
   }
   for (const fine of ["It takes 260 hours a year today.", "This could save part of the 260 hours a year.", "Cut the 30 minutes per run.",
-    "Remind the owner 24 hours before the deadline.", "Reduce errors with a 15 minute check."]) {
+    "Remind the owner 24 hours before the deadline.", "Reduce errors with a 15 minute check.",
+    "Reduce errors by adding a 5 minute review.", "Reduce errors by having someone do a 5 minute review.", "Cut mistakes through a 5 minute review.",
+    "Cut mistakes and add a 5 minute review."]) {
     assert.equal(inventedSaving(fine, material), false, fine);
   }
   const plan = (firstMove) => "Try this.\n```workflow-report\n" + JSON.stringify({ intent: "improve", proposedSteps: ["Check rows"], firstMove }) + "\n```";
