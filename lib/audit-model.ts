@@ -7,6 +7,8 @@
  * ranges to test in a pilot, never as measured savings.
  */
 
+import { markdownText } from "./markdown-text.ts";
+
 export type AuditMode = "fix" | "build";
 export type StepKind = "entry" | "chase" | "approval" | "handoff" | "check" | "rework" | "work";
 export type Goal = "time" | "errors" | "speed" | "visibility";
@@ -638,7 +640,7 @@ export const GOALS: Record<Goal, { label: string; prompt: string }> = {
 export function impactToMarkdown(intake: AuditIntake, impact: Impact, headline: string, firstMove?: string): string {
   const out: string[] = [];
   const money = (value: number) => formatMoney(value, intake.currency);
-  out.push(`# ${headline}`, "");
+  out.push(`# ${markdownText(headline)}`, "");
   out.push(`_Friction report from Workflow Friction Mapper. Figures come from the inputs below; savings are planning ranges to confirm in a pilot._`, "");
   out.push("## At a glance", "");
   out.push(`- Hands-on time per run: ${formatMinutes(impact.minutesPerRun)}`);
@@ -653,13 +655,13 @@ export function impactToMarkdown(intake: AuditIntake, impact: Impact, headline: 
   }
   out.push("", "## What to change", "");
   impact.levers.forEach((lever, index) => {
-    out.push(`${index + 1}. **${lever.title}** — ${lever.how} Steps: ${lever.steps.join("; ")}. Saves ${formatRange({ low: lever.minutesLow, high: lever.minutesHigh })} min per run.`);
+    out.push(`${index + 1}. **${lever.title}** — ${lever.how} Steps: ${markdownText(lever.steps.join("; "))}. Saves ${formatRange({ low: lever.minutesLow, high: lever.minutesHigh })} min per run.`);
   });
   if (impact.keepHuman.length) {
-    out.push("", "## Keep human", "", ...impact.keepHuman.map(item => `- ${item}`));
+    out.push("", "## Keep human", "", ...impact.keepHuman.map(item => `- ${markdownText(item)}`));
   }
-  out.push("", "## Do today", "", firstMove?.trim() || impact.plan[0]?.detail || "");
-  out.push("", "## 30-day plan", "", ...impact.plan.map(item => `- **${item.when} — ${item.title}:** ${item.detail}`));
+  out.push("", "## Do today", "", markdownText(firstMove?.trim() || impact.plan[0]?.detail || ""));
+  out.push("", "## 30-day plan", "", ...impact.plan.map(item => `- **${item.when} — ${item.title}:** ${markdownText(item.detail)}`));
   out.push("", "## How to measure success", "", "| Metric | Baseline | Target | How |", "| --- | --- | --- | --- |");
   for (const metric of impact.metrics) out.push(`| ${metric.name} | ${metric.baseline} | ${metric.target} | ${metric.how} |`);
   out.push("", `_Assumptions: ${WORK_WEEKS_PER_YEAR} working weeks a year, ${WORKDAY_MINUTES / 60}-hour workdays. Savings ranges are typical for each kind of change, not measurements._`);
@@ -714,7 +716,7 @@ export function band(value: number, [medium, high]: [number, number]): Band {
 }
 
 function cell(text: string): string {
-  return text.replace(/\|/g, "/").replace(/\n/g, " ");
+  return markdownText(text).replace(/\|/g, "/");
 }
 
 function round1(value: number): number {

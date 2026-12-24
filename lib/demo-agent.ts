@@ -1,4 +1,5 @@
 import type { UIMessage } from "ai";
+import { decodeDataUrl } from "./data-url.ts";
 import { stepGuide } from "./guidance.ts";
 import { extractSteps } from "./workflow-analysis.ts";
 import { extractFacts } from "./workflow-intake.ts";
@@ -658,20 +659,6 @@ function quote(text: string, re: RegExp, fallback: string): string {
   const index = match.index ?? 0;
   const slice = text.slice(Math.max(0, index - 18), Math.min(text.length, index + 42)).replace(/\s+/g, " ").trim();
   return `“${slice}”`;
-}
-
-function decodeDataUrl(url: string): string {
-  const match = url.match(/^data:([^;]+)(;base64)?,(.*)$/);
-  if (!match) return "";
-  try {
-    if (match[2]) {
-      if (typeof Buffer !== "undefined") return Buffer.from(match[3], "base64").toString("utf8");
-      return decodeURIComponent(escape(atob(match[3])));
-    }
-    return decodeURIComponent(match[3]);
-  } catch {
-    return "";
-  }
 }
 
 function lowerFirst(value: string): string {

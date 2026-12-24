@@ -1,3 +1,4 @@
+import { markdownText } from "./markdown-text.ts";
 import { extractFacts } from "./workflow-intake.ts";
 
 export const PRODUCT_NAME = "Workflow Friction Mapper";
@@ -152,6 +153,11 @@ export interface BuildPlan {
   tests: string[];
 }
 
+/** Drops Markdown link and image syntax. The app supplies its own links; a model or file never does. */
+function plainText(value: unknown): string {
+  return String(value ?? "").replace(/!?\[([^\]\n]*)\]\([^)\n]*\)/g, "$1").trim();
+}
+
 const FENCE = /```(?:workflow-report|json)\s*([\s\S]*?)```/i;
 const KIND_PREFIX = /^\s*_?(fact|inference|assumption)\s*:\s*/i;
 
@@ -298,13 +304,13 @@ export function parseReportJson(source: string): AgentReport | null {
       data.stepTips.every(tip => typeof tip === "string" && tip.trim())
       ? data.stepTips.map(tip => assistantText(tip)) : undefined;
     const friction = asEvidence(data.friction);
-    const firstMove = typeof data.firstMove === "string" ? data.firstMove.trim() : "";
+    const firstMove = typeof data.firstMove === "string" ? plainText(data.firstMove) : "";
     if (!firstMove && friction.length === 0 && steps.length === 0) return null;
     const hours = data.hours ?? { annualManual: null, basis: null, kind: "fact" as const };
     return {
       intent: parseWorkflowIntent(data.intent) ?? "improve",
-      summary: typeof data.summary === "string" ? data.summary.trim() : "",
-      meaning: typeof data.meaning === "string" ? data.meaning.trim() : "",
+      summary: typeof data.summary === "string" ? plainText(data.summary) : "",
+      meaning: typeof data.meaning === "string" ? plainText(data.meaning) : "",
       steps,
       proposedSteps,
       stepTips,
@@ -316,7 +322,7 @@ export function parseReportJson(source: string): AgentReport | null {
       firstMove,
       assumptions: asStringArray(data.assumptions),
       missing: asStringArray(data.missing),
-      question: typeof data.question === "string" && data.question.trim() ? data.question.trim() : null,
+      question: typeof data.question === "string" && data.question.trim() ? plainText(data.question) : null,
       buildPlan: parseBuildPlan(data.buildPlan),
       hours: {
         annualManual: validHours(hours.annualManual),
@@ -332,7 +338,7 @@ export function parseReportJson(source: string): AgentReport | null {
 function parseBuildPlan(value: unknown): BuildPlan | undefined {
   if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
   const row = value as Partial<BuildPlan>;
-  const clean = (item: unknown) => typeof item === "string" ? item.trim().slice(0, 2000) : "";
+  const clean = (item: unknown) => typeof item === "string" ? plainText(item).slice(0, 2000) : "";
   const plan = {
     trigger: clean(row.trigger), inputs: clean(row.inputs), steps: asStringArray(row.steps).slice(0, 10),
     approval: clean(row.approval), failure: clean(row.failure), tests: asStringArray(row.tests).slice(0, 10),
@@ -341,6 +347,19 @@ function parseBuildPlan(value: unknown): BuildPlan | undefined {
 }
 
 export function reportToMarkdown(report: AgentReport): string {
+  return renderReport(escapeStrings(report));
+}
+
+function escapeStrings<T>(value: T): T {
+  if (typeof value === "string") return markdownText(value) as T;
+  if (Array.isArray(value)) return value.map(escapeStrings) as T;
+  if (value && typeof value === "object") {
+    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, escapeStrings(item)])) as T;
+  }
+  return value;
+}
+
+function renderReport(report: AgentReport): string {
   const hoursLine =
     report.hours.annualManual != null
       ? `- Manual time (from stated volume only): ${report.hours.annualManual} hours/year — ${report.hours.basis ?? "user-stated"} (${report.hours.kind})`
@@ -404,7 +423,7 @@ Grounded only in what was shared. Generated with Workflow Friction Mapper.
 }
 
 export function reportToPlainText(report: AgentReport): string {
-  return reportToMarkdown(report)
+  return renderReport(report)
     .replace(/^#+\s+/gm, "")
     .replace(/\*\*/g, "")
     .trim();
@@ -417,7 +436,7 @@ function lowerFirst(value: string): string {
 
 function asStringArray(value: unknown): string[] {
   if (!Array.isArray(value)) return [];
-  return value.map((item) => String(item).trim()).filter(Boolean);
+  return value.map(plainText).filter(Boolean);
 }
 
 function asEvidence(value: unknown): EvidenceItem[] {
@@ -426,8 +445,8 @@ function asEvidence(value: unknown): EvidenceItem[] {
     .map((item) => {
       const row = item as Partial<EvidenceItem>;
       return {
-        step: String(row.step ?? "").trim() || "Workflow",
-        issue: stripKindPrefix(String(row.issue ?? "")),
+        step: plainText(row.step) || "Workflow",
+        issue: stripKindPrefix(plainText(row.issue)),
         ...evidenceOf(row),
       };
     })
@@ -439,13 +458,17 @@ const UNQUOTED_EVIDENCE = "Not quoted from the material.";
 // A claim is a fact only when it is explicitly labelled one and carries a quote. Anything
 // unlabelled, mislabelled or unquoted is shown as an inference, never promoted to fact.
 function evidenceOf(row: { evidence?: unknown; kind?: unknown }): { evidence: string; kind: EvidenceKind } {
-  const evidence = stripKindPrefix(String(row.evidence ?? ""));
+  const evidence = stripKindPrefix(plainText(row.evidence));
   if (!evidence) return { evidence: UNQUOTED_EVIDENCE, kind: "inference" };
   return { evidence, kind: row.kind === "fact" ? "fact" : "inference" };
 }
 
 // Upper bound is a full-time year for a 25-person team; anything beyond is not a credible workload.
 const MAX_ANNUAL_HOURS = 52_000;
+
+export function annualHours(minutesPerRun: number, runsPerWeek: number): number {
+  return Math.round((minutesPerRun / 60) * runsPerWeek * 52 * 10) / 10;
+}
 
 function validHours(value: unknown): number | null {
   if (typeof value !== "number" || !Number.isFinite(value) || value < 0 || value > MAX_ANNUAL_HOURS) return null;
@@ -517,7 +540,7 @@ export function groundReport(report: AgentReport, source: string): AgentReport {
   return {
     ...report,
     hours: {
-      annualManual: hasVolume ? validHours(Math.round(minutesPerRun / 60 * runsPerWeek * 52 * 10) / 10) : null,
+      annualManual: hasVolume ? validHours(annualHours(minutesPerRun, runsPerWeek)) : null,
       basis: hasVolume ? `${minutesPerRun} minutes × ${runsPerWeek} runs/week × 52` : null,
       kind: "fact",
     },
@@ -533,8 +556,8 @@ function asOpportunities(value: unknown): OpportunityItem[] {
     .map((item) => {
       const row = item as Partial<OpportunityItem>;
       return {
-        title: stripKindPrefix(String(row.title ?? "")),
-        rationale: stripKindPrefix(String(row.rationale ?? "")),
+        title: stripKindPrefix(plainText(row.title)),
+        rationale: stripKindPrefix(plainText(row.rationale)),
         ...evidenceOf(row),
       };
     })
@@ -547,9 +570,9 @@ function asDoThis(value: unknown): DoThisItem[] {
     .map((item) => {
       const row = item as Partial<DoThisItem>;
       return {
-        action: String(row.action ?? "").trim(),
-        why: String(row.why ?? "").trim(),
-        example: String(row.example ?? "").trim(),
+        action: plainText(row.action),
+        why: plainText(row.why),
+        example: plainText(row.example),
       };
     })
     .filter((item) => item.action);
@@ -573,9 +596,9 @@ function asAutomations(value: unknown): AutomationItem[] {
           : [];
       const effort: AutomationItem["effort"] = row.effort === "next" ? "next" : "this week";
       return {
-        title: String(row.title ?? "").trim(),
-        how: String(row.how ?? "").trim(),
-        example: String(row.example ?? "").trim(),
+        title: plainText(row.title),
+        how: plainText(row.how),
+        example: plainText(row.example),
         tools,
         effort,
       };

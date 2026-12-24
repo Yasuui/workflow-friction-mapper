@@ -4,6 +4,12 @@ This contract defines the only product data Workflow Friction Mapper is allowed 
 
 Every event also includes `traffic_class` (`organic` or `verification`) and `analytics_schema_version`. Verification traffic is set only when the URL contains `analytics_mode=verification` and must be excluded from public proof.
 
+## Delivery status
+
+**No event is delivered today.** The `before_send` filter keeps only the allowlisted properties below, which removes `token`. The PostHog SDK then drops the event, because its server would refuse it. Cookieless counting also needs `$raw_user_agent` and `$host`, which the filter blocks on purpose.
+
+Turning analytics on is a privacy decision, so it is left to the owner: allow `token`, `distinct_id`, `$cookieless_mode`, `$raw_user_agent` and `$host` in the filter, enable cookieless mode in the PostHog project, update `PRIVACY.md`, and confirm one event arrives.
+
 ## Evidence funnel
 
 | Event | Safe properties | Evidence use |

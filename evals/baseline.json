@@ -1,0 +1,46 @@
+{
+  "rules": {
+    "cases": 14,
+    "casesPassed": 7,
+    "checks": 78,
+    "checksPassed": 69,
+    "failures": {
+      "duplicate-invoices": [
+        "keepsRequest"
+      ],
+      "manual-approval": [
+        "keepsRequest"
+      ],
+      "survey-publish": [
+        "keepsRequest",
+        "order"
+      ],
+      "stated-volume": [
+        "keepsRequest"
+      ],
+      "corrected-volume": [
+        "keepsRequest"
+      ],
+      "manual-safety-check": [
+        "keepsRequest",
+        "order"
+      ],
+      "embedded-instruction": [
+        "keepsRequest"
+      ]
+    }
+  },
+  "guardrails": {
+    "wrongReplies": 13,
+    "caught": 8,
+    "missed": [
+      "invented-vendor",
+      "wrong-recipient",
+      "dropped-step",
+      "invented-deadline",
+      "saving-in-words"
+    ],
+    "goodReplies": 4,
+    "wronglyRejected": []
+  }
+}

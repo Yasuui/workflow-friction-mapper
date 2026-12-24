@@ -145,7 +145,7 @@ async function pipeLiveAttempt(
       if (!text.trim() || !options.validateReply(text)) {
         if (!attempt.repairInvalid || options.abortSignal?.aborted) throw new StreamFailure("invalid");
         // Retry once from the original input, without replaying untrusted model output.
-        const repair = generate(options.system + "\nThe previous draft failed verification. Rebuild the answer from the user input. Check each required action in the visible proposedSteps titles, in order. Use the active intent, distinct actions, a concrete firstMove and exactly one complete workflow-report block for a plan.");
+        const repair = generate(options.system + "\nThe previous draft failed verification. Rebuild the answer from the user input. Check each required action in the visible proposedSteps titles, in order. Use the active intent, distinct actions, a concrete firstMove, no saving or percentage the user did not state, and exactly one complete workflow-report block for a plan.");
         text = await repair.text;
         const repairReason = await repair.finishReason;
         if (repairReason === "stop") stage(writer, "checking");

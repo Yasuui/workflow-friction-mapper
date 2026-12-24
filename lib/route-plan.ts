@@ -1,4 +1,5 @@
 import { matchArticles } from "./doc-catalog.ts";
+import { markdownText } from "./markdown-text.ts";
 import { walkthroughSteps, type AgentReport } from "./agent-protocol.ts";
 
 export type RouteStep = { id: number; text: string; done: boolean };
@@ -19,7 +20,7 @@ export function moveStep(steps: RouteStep[], index: number, offset: -1 | 1) {
 }
 
 export function checklist(steps: RouteStep[]) {
-  return steps.map(({ text, done }) => `- [${done ? "x" : " "}] ${text.replace(/\s+/g, " ").trim()}`).join("\n");
+  return steps.map(({ text, done }) => `- [${done ? "x" : " "}] ${markdownText(text.replace(/\s+/g, " ").trim())}`).join("\n");
 }
 
 export const BOOKING = "https://cal.com/yonis-diriye?utm_source=mapper&utm_medium=report";
