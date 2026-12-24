@@ -5,13 +5,13 @@ Workflow Friction Mapper is a chat agent that reads the workflow you share in or
 ## Data flow
 
 1. You paste a process, tap a starter, or attach a file in the chat.
-2. That message (and parsed attachment text) is posted to /api/optimize.
+2. That message and the attached files are posted to /api/optimize. PDFs and text files are read in server memory for that request and are not saved. The server sends the text it read back to your browser, so quotes can be checked.
 3. Demo mode (no configured provider): a local streamed brief is generated on the server from what you shared. It does not call a model provider.
-4. Live mode sends the relevant conversation and attachments to the configured model provider. Hosted requests first use Vercel Firewall for per-client IP and shared request limits. With hosted Gemini enabled, Google receives the request. In Gateway mode, Vercel AI Gateway also processes the conversation and attachments en route to Google. An invalid plan may trigger one more request with the same inputs. A rules-based fallback after that check does not undo transmission.
+4. Live mode sends the relevant conversation, up to 12,000 characters of text from each document, and attached images to the configured model provider. Each request writes one server log line with the outcome, model, number of generations and duration, and no message content. Hosted requests first use Vercel Firewall for per-client IP and shared request limits. With hosted Gemini enabled, Google receives the request. In Gateway mode, Vercel AI Gateway also processes the conversation and attachments en route to Google. An invalid plan may trigger one more request with the same inputs. A rules-based fallback after that check does not undo transmission.
    In the optional Gemini trial, Google processes these messages. Free-tier data may be used to improve Google products. Use fictional examples only. See [Google’s pricing and data-use table](https://ai.google.dev/gemini-api/docs/pricing).
 5. Copy and download (Markdown/PDF) run in the browser.
 6. Refreshing or starting a new chat clears the thread from memory.
-7. A small set of cookieless, anonymous product events may be sent to PostHog.
+7. A small set of cookieless, anonymous product events is defined for PostHog. The current release does not deliver them, because its own filter removes a field PostHog requires.
 
 ## Sharing and referrals
 
