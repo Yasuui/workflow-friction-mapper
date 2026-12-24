@@ -109,6 +109,7 @@ export function ReportCard({
   const [exporting, setExporting] = useState(false);
   const ideas = workflowIdeas(report);
   const [copyStatus, setCopyStatus] = useState("Copy");
+  const [pdfStatus, setPdfStatus] = useState("PDF");
   const [feedbackValue, setFeedbackValue] = useState<"yes" | "partly" | "no" | null>(null);
   const [feedbackSent, setFeedbackSent] = useState(false);
   const [evidenceFilter, setEvidenceFilter] = useState<EvidenceFilter>("all");
@@ -157,9 +158,14 @@ export function ReportCard({
     captureProductEvent("report_downloaded", context);
   }
 
-  function downloadPdf() {
-    downloadBriefPdf(briefKicker(report.intent), reportToPlainText(report));
-    captureProductEvent("report_downloaded", context);
+  async function downloadPdf() {
+    try {
+      await downloadBriefPdf(briefKicker(report.intent), reportToPlainText(report));
+      setPdfStatus("PDF");
+      captureProductEvent("report_downloaded", context);
+    } catch {
+      setPdfStatus("PDF failed. Try again");
+    }
   }
 
   function downloadN8n() {
@@ -195,7 +201,7 @@ export function ReportCard({
             </button>
             <button type="button" className="control" onClick={downloadPdf}>
               <Download />
-              PDF
+              {pdfStatus}
             </button>
             <button type="button" className="control" onClick={downloadN8n}>
               <Workflow />

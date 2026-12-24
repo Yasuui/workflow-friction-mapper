@@ -1,6 +1,6 @@
 "use client";
 
-import posthog from "posthog-js";
+import type { PostHog } from "posthog-js";
 import type { WorkflowReport } from "@/lib/workflow-analysis";
 import type { AgentReport } from "@/lib/agent-protocol";
 
@@ -213,26 +213,33 @@ export function captureProductEvent<E extends ProductEvent>(event: E, properties
       analytics_schema_version: 1,
     },
   });
-  if (sanitized) posthog.capture(event, sanitized.properties);
+  if (sanitized) void loadPostHog().then((posthog) => posthog.capture(event, sanitized.properties), () => {});
 }
 
-const projectToken = process.env.NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN;
+let loading: Promise<PostHog> | undefined;
 
-if (projectToken && process.env.NODE_ENV === "production") {
-  posthog.init(projectToken, {
-    api_host: process.env.NEXT_PUBLIC_POSTHOG_HOST ?? "https://us.i.posthog.com",
-    ui_host: "https://us.posthog.com",
-    defaults: "2026-05-30",
-    cookieless_mode: "always",
-    person_profiles: "never",
-    autocapture: false,
-    capture_pageview: false,
-    capture_pageleave: false,
-    capture_exceptions: false,
-    disable_session_recording: true,
-    request_batching: false,
-    session_recording: { recordCrossOriginIframes: false },
-    property_denylist: Array.from(BLOCKED_AUTOMATIC_PROPERTIES),
-    before_send: (event) => sanitizeAnalyticsEvent(event),
+// Loaded on the first event of a production build that has a project token, and never otherwise.
+function loadPostHog(): Promise<PostHog> {
+  loading ??= import("posthog-js").then(({ default: posthog }) => {
+    posthog.init(process.env.NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN ?? "", {
+      api_host: process.env.NEXT_PUBLIC_POSTHOG_HOST ?? "https://us.i.posthog.com",
+      ui_host: "https://us.posthog.com",
+      defaults: "2026-05-30",
+      cookieless_mode: "always",
+      person_profiles: "never",
+      autocapture: false,
+      capture_pageview: false,
+      capture_pageleave: false,
+      capture_exceptions: false,
+      disable_session_recording: true,
+      disable_external_dependency_loading: true,
+      advanced_disable_flags: true,
+      request_batching: false,
+      session_recording: { recordCrossOriginIframes: false },
+      property_denylist: Array.from(BLOCKED_AUTOMATIC_PROPERTIES),
+      before_send: (event) => sanitizeAnalyticsEvent(event),
+    });
+    return posthog;
   });
+  return loading;
 }

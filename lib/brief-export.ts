@@ -1,6 +1,5 @@
 "use client";
 
-import { jsPDF } from "jspdf";
 import { BRIEF_MARKDOWN_FILENAME, BRIEF_PDF_FILENAME } from "@/lib/agent-protocol";
 
 type SavePicker = (options: {
@@ -69,7 +68,9 @@ export function downloadBriefMarkdown(markdown: string) {
   void saveNamedFile(markdown, BRIEF_MARKDOWN_FILENAME, "utf8");
 }
 
-export function downloadBriefPdf(title: string, body: string) {
+export async function downloadBriefPdf(title: string, body: string) {
+  // jsPDF is larger than the rest of the app, so it loads on the first PDF export.
+  const { jsPDF } = await import("jspdf");
   const doc = new jsPDF({ unit: "pt", format: "letter" });
   const margin = 56;
   const width = 612 - margin * 2;
@@ -90,5 +91,5 @@ export function downloadBriefPdf(title: string, body: string) {
     doc.text(line, margin, y);
     y += 16;
   }
-  void saveNamedFile(doc.output("datauristring").split(",")[1] ?? "", BRIEF_PDF_FILENAME, "base64");
+  await saveNamedFile(doc.output("datauristring").split(",")[1] ?? "", BRIEF_PDF_FILENAME, "base64");
 }
